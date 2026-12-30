@@ -1,0 +1,13 @@
+*
+!server/*.mjs
+!helper/koi.py
+!helper/install.sh
+!web/index.html
+!web/style.css
+!web/icon.svg
+!web/build.mjs
+!web/package.json
+!web/package-lock.json
+!web/src/*.js
+!web/extra/*.js
+!web/extra/style.css

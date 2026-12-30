@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Koi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+</head>
+<body data-look="clay">
+<h1 class="sr">Koi</h1>
+<div id="world"></div>
+<div class="tags" aria-hidden="true"></div>
+<header class="top glass">
+  <div class="brand"><svg viewBox="0 0 36 36" fill="none" stroke="#1a1a1a" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M24 18C28 12 32 11 34 11C32 15 32 21 34 25C31 25 28 24 24 18Z" fill="#ff5f1f"/><path d="M3 18C7 9 19 8 25 18C19 28 7 27 3 18Z" fill="#fff"/><path d="M12 11.500C15 14 18 13.500 20 12.600C17 10.800 14.500 10.600 12 11.500Z" fill="#ff5f1f" stroke="none"/><path d="M13 24.500C15 21 19 21 21 22.500C18 25 15.500 25.200 13 24.500Z" fill="#a8d4ec" stroke="none"/><path d="M3 18C7 9 19 8 25 18C19 28 7 27 3 18Z"/><path d="M8.500 16.500v.6"/></svg><span>Koi</span></div>
+  <nav class="chips" aria-label="Jump to agents"></nav>
+  <button class="icon" id="listBtn" aria-label="Show agent list" aria-expanded="false"><svg class="i" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg></button>
+  <button class="icon" id="home" aria-label="See every island"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  <button class="btn primary" id="newBtn" popovertarget="fresh" aria-label="New agent"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>New agent</span></button>
+</header>
+<section class="roster glass" aria-label="Agents"><header><h2>Agents</h2></header><input type="search" placeholder="Find an agent" aria-label="Find an agent" hidden><ul></ul></section>
+<aside class="panel shut" aria-label="Agent details">
+  <button class="back" id="back" hidden><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span></span></button>
+  <div class="ph"><img alt=""><div><h2></h2><p class="path"></p><span class="state"></span></div>
+    <div class="acts"><button class="btn" id="stop"><svg class="i" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/></svg>Stop</button><button class="btn" id="remove"><svg class="i" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>Remove</button></div>
+    <button class="icon" id="close" aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="ask" hidden><p></p><code tabindex="0"></code><div><button class="btn primary" id="yes"></button><button class="btn" id="no"></button><button class="btn" id="copy">Copy command</button></div></div>
+  <form class="quiz" hidden></form>
+  <div class="tabs" role="tablist" aria-label="Agent details"><button role="tab" id="tChat" aria-controls="pChat" aria-selected="true">Chat</button><button role="tab" id="tFiles" aria-controls="pFiles" aria-selected="false" tabindex="-1">Results<span class="count"></span></button></div>
+  <div class="scroll" id="pChat" role="tabpanel" aria-labelledby="tChat"><section class="kidsBox"><div class="kh"><h3></h3><button class="link" id="addKid" aria-expanded="false"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add</button></div>
+    <form class="kidForm" hidden><label>What should it do?<textarea name="task" rows="2" placeholder="Check the login page for bugs"></textarea></label><label>Type<select name="type"><option value="">Let Claude choose</option><option value="Explore">Explore</option><option value="Plan">Plan</option><option value="general-purpose">General purpose</option></select></label><p></p><div><button class="btn primary">Add sub-agent</button><button type="button" class="btn" id="kidCancel">Cancel</button></div></form>
+    <div class="kids"></div><button class="link" id="moreKids" aria-expanded="false" hidden></button></section><h3>Activity</h3><ul class="log"></ul></div>
+  <div class="scroll files" id="pFiles" role="tabpanel" aria-labelledby="tFiles" tabindex="0" hidden></div>
+  <div class="foot"><button class="btn" id="latest" hidden><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>Latest</button><div class="ready" hidden><p>Is this project done?</p><div><button class="btn primary" id="doneYes">Yes, it’s done</button><button class="btn" id="doneNo">Not yet</button></div></div><p class="via" hidden></p><button class="btn" id="again" hidden>Start a new one</button>
+  <form class="say"><label class="sr" for="msg">Message</label><textarea id="msg" rows="1"></textarea><button aria-label="Send"><svg class="i" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></form></div>
+</aside>
+<div class="dock glass"><div class="seg" role="group" aria-label="Look"></div></div>
+<footer class="credit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.500C7 16.500 3 13 3 8.800C3 6 5.100 4 7.600 4C9.500 4 11.100 5 12 6.700C12.900 5 14.500 4 16.400 4C18.900 4 21 6 21 8.800C21 13 17 16.500 12 20.500Z"/></svg><p>Made by Naing Shin Thant Zaw (Shin) and Claude</p></footer>
+<dialog id="viewer" closedby="any" aria-labelledby="viewT" autofocus><header><div><h2 id="viewT"></h2><p></p></div><a class="btn primary"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Download</a><form method="dialog"><button class="icon" aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></form></header><div class="sheet"></div></dialog>
+<div id="fresh" popover aria-labelledby="freshT"><h2 id="freshT">Start a new agent</h2>
+  <form novalidate><div class="where"><label for="dir">Where should it work?</label>
+      <div class="dirbox"><input id="dir" name="dir" type="text" role="combobox" aria-expanded="false" aria-controls="dirs" aria-autocomplete="list" aria-describedby="plan" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="~/Documents/my-project"><button type="button" class="btn" id="browse">Browse</button></div>
+      <ul id="dirs" role="listbox" aria-label="Folders" hidden></ul>
+      <fieldset class="make" hidden><legend>Should Koi create a new folder for this project?</legend><label><input type="radio" name="make" value="no">No, use this folder</label><label><input type="radio" name="make" value="yes">Yes, create a new one</label></fieldset>
+      <label class="pname" hidden>Project name<input name="pname" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="plan" placeholder="my-shop"></label>
+      <p id="plan"></p></div>
+    <fieldset class="kinds"><legend>What kind of project?</legend></fieldset>
+    <fieldset class="picks" hidden><legend></legend><div></div></fieldset>
+    <label>What should it do?<textarea name="task" rows="3"></textarea></label>
+    <label class="tick" hidden><input type="checkbox" name="ask" checked><span>Let Claude ask me a few questions first</span></label>
+    <button class="btn primary go">Start agent</button></form>
+  <dialog id="picker" closedby="any" aria-labelledby="pickT"><div class="side"><h2 id="pickT">Choose a folder</h2><ul class="places" aria-label="Places"></ul></div>
+    <div class="main"><div class="bar"><button class="icon" id="pickBack" aria-label="Back" title="Back"><svg class="i" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><button class="icon" id="pickFwd" aria-label="Forward" title="Forward"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button><nav class="crumbs" aria-label="Path"><ol></ol></nav><button class="icon" id="pickFind" aria-label="Search this folder" title="Search this folder" aria-expanded="false" aria-controls="pickQ"><svg class="i" viewBox="0 0 24 24"><path d="M10.500 4a6.500 6.500 0 1 0 0 13a6.500 6.500 0 0 0 0-13M15.500 15.500L20 20"/></svg></button><button class="icon" id="pickX" aria-label="Close" title="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <input type="search" id="pickQ" placeholder="Search this folder" aria-label="Search this folder" autocomplete="off" spellcheck="false" hidden>
+      <div class="head" role="group" aria-label="Sort by"><button data-by="name">Name</button><button data-by="size">Size</button><button data-by="at">Modified</button></div>
+      <ul id="rows" role="listbox" tabindex="0" aria-label="Folders and files" autofocus></ul><p class="none" hidden></p>
+      <footer><p id="pickOn" aria-live="polite"></p><button class="btn" id="pickNo">Cancel</button><button class="btn primary" id="pickYes">Choose folder</button></footer></div></dialog></div>
+<section class="empty glass" hidden><h2>No agents yet</h2><p>Click <b>New agent</b> and choose a folder, or type <code>koi</code> in a project folder. Its robot will show up here.</p></section>
+<p class="banner" role="status" hidden></p>
+<div class="toast" role="status" hidden></div>
+<p class="sr" id="live" role="status"></p>
+<script type="module" src="/main.js"></script>
+</body>
+</html>

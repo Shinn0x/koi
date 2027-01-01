@@ -1,1 +1,1 @@
-{ "name": "koi-page", "private": true, "type": "module", "scripts": { "build": "node build.mjs" }, "devDependencies": { "esbuild": "0.28.2", "three": "0.188.0" } }
+{"name":"koi-page","private":true,"type":"module","scripts":{"build":"node build.mjs"},"devDependencies":{"@xterm/addon-fit":"0.11.0","@xterm/xterm":"6.0.0","esbuild":"0.28.2","highlight.js":"11.13.0","three":"0.188.0"}}

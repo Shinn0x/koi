@@ -1,0 +1,8 @@
+[39m[49m  [1mSettings  [0mStatus  [1;7m Config [0m  Usage   Stats
+
+  [38;5;153m⌕ [38;5;248mSearch settings…[39m
+
+[38;5;248m  ❯ [39mAuto-compact                                    [38;5;248mon[39m
+[38;5;248m    ↓ 15 more[39m
+
+[38;5;248m  ↓ to navigate · ↑ to switch tabs · esc to go back[39m

@@ -1,0 +1,167 @@
+# Release check
+
+Shin's list "The final version" (word for word in `docs/superpowers/next/final-version.md`), then milestones 4 to 7, line by line.
+
+**How to read it**
+
+- **PASS**: built, and a test that runs on every push proves it. Page tests run in a real Chrome.
+- **Real**: also tried with the real Claude Code on Shin's Linux laptop. "No" means: only with a stand-in for Claude.
+- **OPEN**: not finished yet. **NOT TESTED**: built, but nobody has tried it where it counts.
+
+**Result for version 1.1.0: GO for Linux, macOS and Windows with WSL 2.** Shin decided on 2 January 2027 to make it public. Koi has only been used with real agents on Linux. What nobody has tried yet is listed at the end, and the guide says it too. Last change: 2027-01-02.
+
+## 1. The agent panel
+
+| Line | Result | Proof | Real |
+|---|---|---|---|
+| Tables, lists, headings, links, code with Copy. Never raw HTML | PASS | `md.test.mjs`: tables, lists, code blocks, "nothing in it can become code of the page" | Yes |
+| Agent text on the plain background, bubbles only for you | PASS | `panel.test.mjs`: messages. Pictures before and after | Yes |
+| Tool steps in one line that opens | PASS | `panel.test.mjs`: messages | Yes |
+| "Jump to latest" never covers text | PASS | `panel.test.mjs`: the chat keeps its place | Yes |
+| One compact header, names on icons | PASS | `panel.test.mjs`: one compact header | Yes |
+| Pinned sub-agents, minimize, resize | PASS | `panel.test.mjs`: sub-agents are pinned, minimized, dragging | Yes |
+| Large fills everything under the top bar, Chat left, Results right, a divider to drag | PASS | `panel.test.mjs`: full size | Yes |
+
+## 2. The status
+
+| Line | Result | Proof | Real |
+|---|---|---|---|
+| "Starting" on a finished session | PASS | Cause: Claude Code's status "shell" (finished, but a command still runs) was unknown to Koi. Fixed in `9a69bfc`, `test_control.py` | Yes |
+| The same status in panel, island, list and top bar | PASS | `quick.test.mjs`: counters. All four read one field | Yes |
+
+## 3. Talking with agents
+
+| Line | Result | Proof | Real |
+|---|---|---|---|
+| Message box always at the bottom | PASS | `panel.test.mjs`: nothing spills over, on a phone | Yes |
+| Sending, sent, or failed with Retry | PASS | `arrive.test.mjs`: it never arrives, and Retry; `test_sent.py` | Sending and sent yes, failing no |
+| A draft survives a reload | PASS | `panel.test.mjs`: nothing typed is lost, after a reload | Yes |
+| Queue, edit, cancel, interrupt | PASS | `talk.test.mjs`: messages wait while it works; `test_talk.py` | Yes |
+| Approve or deny, with the exact command or change | PASS | `talk.test.mjs`: a command, whole; a change in a file | Yes |
+| Result card with Accept, Ask for changes, Try again | PASS | `talk.test.mjs`: the result card | Yes |
+| The next result shows what changed since the last | PASS | `talk.test.mjs`: the result card | Yes |
+| Watch-only note and "Continue in Koi", never in two programs | PASS | `talk.test.mjs`: continue in Koi; `test_old.py`: continue waits until the window is closed, two clicks open it once | No |
+
+## 4. Claude's rules
+
+| Line | Result | Proof | Real |
+|---|---|---|---|
+| Opens from the top bar and from an agent | PASS | `rules.test.mjs`: the button follows what is selected | Yes |
+| The two files, also with `CLAUDE_CONFIG_DIR` | PASS | `test_rules.py`: all projects, another settings folder, one project | No, on purpose: it would change your own file |
+| Says what each affects, quick rules, line counter, starter | PASS | `rules.test.mjs`: a new file; lines, quick rules and starters | Yes |
+| Shows changes first, keeps a backup, warns when the file changed | PASS | `rules.test.mjs`: change, look and save; the file changes on disk | No |
+| The helper opens only these two files | PASS | `test_rules.py`: links that lead elsewhere, things that are not normal files | No |
+| Offers a restart, never does it alone | PASS | `test_rules.py`: only resting agents are restarted, one restart at a time | No |
+
+## 5. Design
+
+| Line | Result | Proof |
+|---|---|---|
+| Koi's theme, one clear next step | PASS | Looked at the pictures of every new screen |
+| Loading, empty and error states | PASS | Tests named "nothing, loading and trouble", "trouble, phones and a lost folder", "no conversations, and errors" |
+| Small laptop, wide and phone | PASS | Every page test file measures 320, 390, 1280 and 1440 pixels |
+| Board: one agent does several tasks, a task waits for a busy agent, Tidy up | PASS | Real agent: `REPO=… ONLY=three tests/real.py`, all pass on 1 January 2027. Stand-ins: `test_board.py`, `test_copies.py`, `board.test.mjs` |
+| Looked at the pictures after each part | PASS | Found this way: crooked ticks in Review, a broken Review column on the board |
+| No text or picture is marked or dragged by accident, on 20 screens | PASS | `marks.test.mjs`, in Chrome and in Firefox |
+| A real phone, a real screen reader | NOT TESTED | Only the phone size in Chrome |
+
+## 6. The moving koi
+
+| Line | Result | Proof |
+|---|---|---|
+| Koi flying at the back can be turned off, the pond stays | PASS | `panel.test.mjs`: flying koi |
+
+## 7. The new agent form
+
+| Line | Result | Proof | Real |
+|---|---|---|---|
+| Large pop-up, dimmed background, full screen on a phone | PASS | `fresh.test.mjs`: fits every screen | Yes |
+| Idea first, examples you can edit, type and name suggested, never over your own text | PASS | `fresh.test.mjs`: idea first, and Koi suggests the rest; `ideas.test.mjs` | Yes |
+| Types for an API, a full app with login, and improving a project | PASS | `fresh.test.mjs`: every type has a picture | No |
+| Recent folders, Browse, new or existing, the final path | PASS | `page.test.mjs`: the folder window, choosing the folder | Yes |
+| More options: model, permission mode, project rules | PASS | `fresh.test.mjs`: the draft, the keyboard and more options | Yes |
+| Live preview of robot and island | PASS | `fresh.test.mjs`: every type has a picture | Yes |
+| Errors beside the field, Start says why it is off | PASS | `fresh.test.mjs`: errors beside the field | No |
+| Esc keeps the draft, Ctrl+Enter starts, focus stays inside | PASS | `fresh.test.mjs`: the draft, the keyboard and more options | No |
+| Camera flies, robot lands, chat opens | PASS | `page.test.mjs`: new agent; `fresh.test.mjs`: no motion | Yes |
+
+## 8. Small upgrades
+
+| Line | Result | Proof |
+|---|---|---|
+| Ctrl+K jumps to any agent or action | PASS | `quick.test.mjs`: search |
+| "Need you", "working", "resting" are clickable | PASS | `quick.test.mjs`: counters |
+| Hover shows status and last message. A robot that needs you waves | PASS | `quick.test.mjs`: the card over a robot. The wave was looked at, no test |
+| First visit: one clear button | PASS | `fresh.test.mjs`: first visit |
+| Short messages, with Undo where possible | PASS | Undo for: rules, result accepted, project done, agent removed, task removed or moved, message cancelled, model, mode, alerts off, merge. Not for: a commit without merge, a removed copy, a removed sub-agent |
+| Animations under half a second, reduced motion | PASS | `web/style.css`, `fresh.test.mjs`: no motion. Longer on purpose: the camera, walking robots, and bars that show that something loads |
+
+## Asked for later
+
+| Line | Result | Proof | Real |
+|---|---|---|---|
+| One message shows once, with its picture | PASS | `double.test.mjs`, `arrive.test.mjs`, `test_sent.py` | Yes, 16 of 16 messages arrived once |
+| Rules button follows what you look at, the project tab | PASS | `rules.test.mjs`: the button follows what is selected, the list of projects | Yes |
+| Center island at least 30% bigger, places to sit and sleep, exactly two koi | PASS | `garden.test.mjs` | Looked at |
+| Usage ring, and agents that sleep until the limit resets | PASS | `test_usage.py`, `test_limit.py`, `usage.test.mjs`: 0, 79, 80 and 100%, missing data, a restart, five sleepers | The numbers yes (`tests/real.py`), a real limit NOT TESTED |
+
+## Milestones 4 to 7
+
+| Line | Result | Proof | Real |
+|---|---|---|---|
+| **4** Review: files, code, chat, comments, answers under the comment, only what changed since | PASS | `review.test.mjs`, `test_comments.py`, `test_review.py` | Yes |
+| **4** One worktree and branch for each agent | PASS | `test_copies.py` | Yes |
+| **4** Tests with your command, Preview | PASS | `test_run.py` | Tests yes, Preview no |
+| **4** Commit, merge and undo only on a click, undo keeps a backup | PASS | `test_change.py` | Commit and merge yes, undo NOT TESTED |
+| **5** The five checks, "Fix this" | PASS | `finish.test.mjs`, `test_check.py`, `test_leaks.py` | The checks yes, "Fix this" NOT TESTED |
+| **5** Push, pull request, deploy only on a click, after showing it | PASS | `test_publish.py`, `test_github.py` | NOT TESTED on the real GitHub |
+| **5** Summary, archive, reopen | PASS | `test_finishing.py`, `finish.test.mjs` | Yes |
+| **5** One tiny project from idea to finished, with a restart | PASS | `tests/whole.py`, 1 January 2027: idea, plan, build, comment, merge, checks, archive, Koi started again, reopened. ALL PASS in 124 seconds | Yes, with real agents |
+| **6** Alerts when an agent needs you, finishes or fails | PASS | `alerts.test.mjs`, `test_alerts.py` | One real alert shown on Linux. macOS NOT TESTED |
+| **6** Windows: compare and recommend | PASS | `docs/superpowers/next/6-alerts-and-windows/plan.md`. psmux passed every point of `tests/proof_windows.py` on GitHub's Windows machine | |
+| **6** Windows without WSL 2: installer, startup task, agents, tests on GitHub | LATER | Not part of 1.1.0. Windows works through WSL 2 | |
+| **7** The public guide page | PASS | `docs/public-page/`, with install steps for each system and new pictures. Measured at 1280, 720 and 320 px | |
+
+## Safety
+
+| Line | Result | Proof |
+|---|---|---|
+| Only the official `claude`, never its login files | PASS | `test_doctor.py`, `test_account.py`. Signing in happens in Claude's own screen |
+| Never skips permission checks | PASS | `test_control.py`: other models and modes are refused; `test_old.py`: a mode that skips questions is not taken over |
+| Never deletes uncommitted work | PASS | `test_change.py`: own edit in same file is named, full disk undoes nothing, never forces |
+| `.env` files and keys stay hidden | PASS | `test_leaks.py`, `test_check.py`, `review.test.mjs`. A key inside normal code can't always be spotted |
+
+## The last safety review (1 January 2027)
+
+Somebody who hadn't written the code looked through all of it and found 12 problems. All are fixed, and each has a test that failed before.
+
+| What could happen | Now |
+|---|---|
+| A commit made while Koi was creating the GitHub repository was sent without a check for keys | Koi sends exactly the commit it checked |
+| `prod.env`, `.git-credentials`, `terraform.tfstate` and others didn't count as secret everywhere | One list for review, commits, questions, previews and `.gitignore` |
+| A waiting message could be typed twice when Claude Code was slow | It is typed once. Koi looks in the conversation before it does anything more |
+| Waiting messages were lost when the computer restarted | They stay for 30 days and come back when you continue the conversation |
+| Turning on Git could undo your own edit of `.gitignore`, or a commit made at the same moment | Koi takes back only what it wrote itself |
+| Removing a copy that had been moved behind a link could delete files nobody had looked at | Koi leaves it alone and says so |
+| Some kinds of keys showed in test and preview output | They are hidden |
+| A pasted text with control characters could press keys | They are removed |
+| A question that appeared in the last moment could get your message's Enter | Koi looks at the screen as the very last step |
+| Two answers to the trust question could press keys on the next screen | Only the first one counts |
+| The page could overwrite the usage numbers | It can only read them |
+| A name could be read as markup in a desktop alert | It is plain text |
+
+Fixing these turned up three more, also fixed: a message whose text showed late stayed stuck, an older message could count as proof that a new one arrived, and a preview of plain pages could take half a minute to start on a Mac.
+
+## Known problems and what nobody has tried
+
+- macOS has only been tested at GitHub with a stand-in for Claude. Windows through WSL 2 was never tried on a real PC, and Windows without WSL 2 isn't built. ARM computers were never tried.
+- Never tried for real: push and pull request on GitHub, making a GitHub repository, signing in to Claude and GitHub from the page, restarting an agent for new rules, a real phone, a screen reader.
+- Between Koi's last look at the screen and its key press there are a few thousandths of a second in which a question could still appear. Claude Code offers no way to close that gap.
+- After Koi itself crashes, a running Preview stays open.
+- A plain "No" to a question ends the agent's turn, as in Claude Code. "No, and say why" lets it go on.
+
+## Before a GO
+
+1. Windows without WSL 2: left for later.
+2. Shin said yes to the release on 2 January 2027. The new guide page goes live with it.
+3. All tests are green on the released commit, here and at GitHub.

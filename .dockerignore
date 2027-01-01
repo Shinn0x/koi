@@ -1,6 +1,5 @@
 *
-!server/*.mjs
-!helper/koi.py
+!helper/*.py
 !helper/install.sh
 !web/index.html
 !web/style.css

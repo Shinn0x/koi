@@ -41,6 +41,11 @@ class Folders(unittest.TestCase):  # borrows helpers, not tests, from Control
         self.refused(404, self.k.start, '~/code/toys', ''); self.assertFalse((self.me / 'code/toys').exists()); self.refused(404, self.k.start, '~/nope/toys', '', None, True)
         i = self.k.start('~/code/toys', '', None, True); a = self.in_state(i, 'rest'); self.assertEqual(a['folder'], str(self.me / 'code/toys')); self.assertEqual(self.k.folders()[0]['label'], '~/code/toys')
     def test_a_failed_start_leaves_no_folder(self): self.k.claude = ['no-such-claude']; self.refused(500, self.k.start, '~/code/toys', '', None, True); self.assertFalse((self.me / 'code/toys').exists())
+    @unittest.skipIf(os.geteuid() == 0, 'root may open everything')
+    def test_folders_without_access_say_so(self):
+        shut, read = self.me / 'code/shut', self.me / 'code/read'; shut.mkdir(); read.mkdir(); shut.chmod(0); read.chmod(0o500); self.addCleanup(lambda: (shut.chmod(0o700), read.chmod(0o700)))
+        for name in (None, 'x'): r = self.look('~/code/shut', name); self.assertEqual((r['state'], r['target']), ('blocked', None)); self.assertIn('access', r['why'])
+        self.assertTrue(self.look('~/code/read')['target']); r = self.look('~/code/read', 'x'); self.assertIsNone(r['target']); self.assertIn('create', r['why']); r = self.look('~/code/read/new'); self.assertEqual((r['state'], r['target']), ('new', None)); self.assertIn('create', r['why'])
     def test_strange_input(self):
         for at in ('', None, 5): self.assertEqual(self.look(at)['label'], '~')
         for at in ('a\0b', 'a\nb'): self.refused(400, self.look, at); self.refused(400, self.k.start, at)

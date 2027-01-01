@@ -1,0 +1,45 @@
+
+
+[38;5;248m[48;5;236m❯ [38;5;231m[Image #1] What colour is this? One word. See https://example.com/a?b=1[39m
+[38;5;248m[49m  ⎿  [39m]8;id=1o0ukdm;file:///home/me/pictures/1.png\[Image #1]]8;;\
+
+[38;5;231m● [39mRed.
+
+[38;5;248m✻ Crunched for 1s · done 2:54[39m
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/config[39m
+[49m  [38;5;248m⎿  [39mSet Auto-compact to [1moff[0m
+
+[38;5;248m[48;5;236m❯ [38;5;231mRun the Bash command "sleep 6" in the foreground, then say OK.[39m
+
+[49m  [38;5;248mRan [1m1 [0m[38;5;248mshell command[39m
+
+[38;5;231m● [39mOK.
+
+[38;5;248m✻ Churned for 7s · done 2:54[39m
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/config[39m
+[49m  [38;5;248m⎿  [39mSet Auto-compact to [1mon[0m
+
+[38;5;220m∷ [3m[38;5;248mUnknown command: /configStart[0m
+
+[38;5;220m∷ [3m[38;5;248mArgs from unknown skill: one background sub-agent (Agent tool, general-purpose) that runs the Bash command "sleep 25". Do nothing else.[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;5;244m───[39m [38;5;248mHistory 5/5 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ /configStart one background sub-agent (Agent tool, general-purpose) that runs the Bash command "sleep 25". Do nothing else.
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;248m⏸ manual mode on[39m

@@ -1,0 +1,48 @@
+name: Tests
+on: push
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        part: [rest]
+        include:  # the page tests draw in 3D without a graphics card, so they share the work. On a Mac only a few run, because those computers cost ten times as much
+          - { os: ubuntu-latest, part: page page browser terminal usage }
+          - { os: ubuntu-latest, part: page panel old quick board }
+          - { os: ubuntu-latest, part: page garden finish start rules }
+          - { os: ubuntu-latest, part: page review fresh alerts }
+          - { os: ubuntu-latest, part: page talk double arrive extra }
+          - { os: ubuntu-latest, part: page about answer hello clicks }
+          - { os: ubuntu-latest, part: page move }
+          - { os: ubuntu-latest, part: page world }
+          - { os: ubuntu-latest, part: page marks }
+          - { os: macos-latest, part: page browser terminal board }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Get tmux
+        run: if [ "$RUNNER_OS" = Linux ]; then sudo apt-get install -y -q tmux; else brew install -q tmux; fi
+      - run: npm ci --no-audit --no-fund
+        working-directory: web
+      - run: tmux -V; python3 --version; sw_vers 2>/dev/null || uname -r
+      - run: node web/build.mjs
+      - run: tests/all.sh ${{ matrix.part }}
+        timeout-minutes: 12
+        env: { PAGES: 1 }
+      - run: tests/real_install.sh
+        if: always() && matrix.part == 'rest'
+        timeout-minutes: 3

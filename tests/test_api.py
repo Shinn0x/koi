@@ -32,12 +32,20 @@ class Api(unittest.TestCase):  # borrows helpers, not tests, from Control
     def test_only_you_can_reach_it(self):
         self.assertEqual(stat.S_IMODE((self.dir / 'run').stat().st_mode), 0o700); key = self.dir / 'run' / 'key'; self.assertEqual(stat.S_IMODE(key.stat().st_mode), 0o600); self.assertGreaterEqual(len(key.read_text().strip()), 32)
 
+    def test_starting_with_a_model_a_mode_and_a_name(self):
+        work = str(self.h.work); status, body, _ = self.call('POST', '/agents', {'folder': work, 'task': 'hi', 'model': 'haiku', 'mode': 'acceptEdits', 'name': 'Helper'}); self.assertEqual(status, 201); self.assertEqual(self.in_state(body['id'], 'rest')['name'], 'Helper')
+        f = json.loads(next(self.h.home.glob('argv-*')).read_text()); self.assertEqual(f[2:], ['--permission-mode', 'acceptEdits', '--model', 'haiku', '--name', 'Helper'])
+        for bad in ({'mode': 'bypassPermissions'}, {'mode': 'dontAsk'}, {'model': 'x'}, {'name': '--resume'}): self.assertEqual(self.call('POST', '/agents', {'folder': work, **bad})[0], 400, bad)
+        self.assertEqual(len(self.k.agents()), 1)
+
     def test_live_updates(self):
         nxt = self.events(); self.assertEqual(nxt(), ('all', [])); i = self.start('work', 'work')
         while True:
             kind, a = nxt(); self.assertEqual((kind, a['id']), ('agent', i))
             if a['state'] == 'work': break
-        self.k.stop(i); self.assertEqual(nxt()[1]['state'], 'rest'); self.k.remove(i); self.assertEqual(nxt(), ('gone', i))
+        self.k.stop(i); a = nxt()[1]; a = nxt()[1] if a['state'] == 'work' and a['doing'] == 'You stopped this task' else a  # the conversation can say it a moment before the state does
+        self.assertEqual(a['state'], 'rest'); self.k.remove(i); kind, a = nxt(); kind, a = nxt() if kind == 'agent' and not a['managed'] else (kind, a)  # its program can live a moment longer than its terminal
+        self.assertEqual((kind, a), ('gone', i))
 
     def test_second_page_does_not_steal_updates_from_the_first(self):
         i = self.start(); f = self.server.feed; f.every = 60; time.sleep(.3); first = f.join(); self.assertEqual(first.get(timeout=2)[0], 'all'); self.k.send(i, 'news'); self.until(lambda: any(l['t'] == 'news' for l in self.get(i)['log'])); second = f.join()
@@ -55,6 +63,22 @@ class Api(unittest.TestCase):  # borrows helpers, not tests, from Control
         self.assertEqual(self.call('POST', f'/agents/{i}/stop', {})[0], 200); self.in_state(i, 'rest'); self.assertEqual(self.call('POST', f'/agents/{i}/subs', {'task': 'x', 'type': None})[0], 202)
         self.assertEqual(self.call('POST', f'/agents/{i}/subs/none/send', {'text': 'x'})[0], 404); self.assertEqual(self.call('POST', f'/agents/{i}/subs/none/stop', {})[0], 404); self.assertEqual(self.call('POST', f'/agents/{i}/subs/none/remove', {})[0], 404); self.assertEqual(self.call('POST', f'/agents/{i}/answer', {'ask': 'x', 'yes': True})[0], 409)
         self.assertEqual(self.call('POST', f'/agents/{i}/remove', {})[0], 200); self.until(lambda: self.get(i) is None)
+
+    def test_talking(self):
+        i = self.start('work', 'work'); post = lambda what, **b: self.call('POST', f'/agents/{i}/{what}', b)[:2]; self.assertEqual(post('send', text='one'), (202, {'queued': True, 'n': 1})); post('send', text='two'); self.assertEqual(post('queue/1/edit', text='uno'), (200, {})); self.assertEqual(post('queue/2/remove'), (200, {})); self.assertEqual(post('queue/2/remove')[0], 409)
+        self.assertEqual([(m['n'], m['text']) for m in self.get(i)['queue']], [(1, 'uno')]); self.assertEqual(post('interrupt'), (200, {'draft': ''})); self.in_state(i, 'rest'); self.assertEqual(post('queue/go'), (200, {})); self.k.start_pumping(); self.until(lambda: 'uno' in [l['t'] for l in self.get(i)['log']])
+        self.k.tmux.paste(i, 'draft'); time.sleep(.3); st, b = post('send', text='x'); self.assertEqual((st, b['why']), (409, 'draft'))
+    def test_mode_and_model(self):
+        (self.h.home / 'long').touch(); i = self.start(); post = lambda what, **b: self.call('POST', f'/agents/{i}/{what}', b)[:2]; self.assertEqual(post('mode', mode='plan'), (200, {'mode': 'plan', 'next': None})); self.assertEqual(post('mode', mode='bypassPermissions')[0], 400)
+        st, b = post('model', model='Opus 5.6'); self.assertEqual((st, b['again']), (409, True)); self.assertIn('re-read', b['error']); self.assertEqual(post('model', model='Opus 5.6', sure=True), (200, {'model': 'Opus 5.6', 'effort': 'medium', 'next': None}))
+    def test_the_models_of_this_account(self):
+        """The list is Claude Code's own, with nothing else of its answer: your account is in there too."""
+        st, b, _ = self.call('GET', '/model'); self.assertEqual((st, b['own'], b['usual'], [(m['id'], m['name'], m['old']) for m in b['models']]), (200, 'Opus 5.6', None, [('opus', 'Opus 5.6', False), ('sonnet', 'Sonnet 5.6', False), ('haiku', 'Haiku 5.5', False), ('claude-opus-5-5', 'Opus 5.5', True)])); self.assertNotIn('secret', json.dumps(b))
+        post = lambda m: self.call('POST', '/model', {'project': None, 'model': m})[:2]; self.assertEqual(post('claude-opus-5-5')[0], 200); self.assertEqual(self.call('GET', '/model')[1]['usual'], 'claude-opus-5-5'); self.assertEqual([post(m)[0] for m in ('fable', 'gpt', '--x', 7, 'haiku@high', 'claude-opus-5-5@max', 'opus@huge')], [400] * 7)
+        self.assertEqual({m['id']: m['efforts'] for m in b['models']}, {'opus': ['low', 'medium', 'high', 'xhigh', 'max'], 'sonnet': ['low', 'medium', 'high', 'xhigh', 'max'], 'haiku': [], 'claude-opus-5-5': ['low', 'medium', 'high']}); self.assertEqual(b['models'][0]['full'], 'claude-opus-5-6')
+        self.assertEqual(post('sonnet@max')[0], 200); i = self.start(); self.assertEqual([x for x in self.h.argv(i) if x in ('--model', 'sonnet', '--effort', 'max')], ['--model', 'sonnet', '--effort', 'max']) if hasattr(self.h, 'argv') else None; post('claude-opus-5-5@high')
+        self.k.models_of.list = [m for m in b['models'] if not m['old']]; self.assertIsNone(self.k.models_of.usual(str(self.h.home)))  # not offered any more: then Claude Code chooses
+    def test_what_claude_code_tells_is_not_a_question(self): i = self.start(); p = self.hook(); p.stdin.write(json.dumps({'hook_event_name': 'Stop', 'session_id': self.get(i)['conversation'], 'context_window': {'context_window_size': 200000}})); p.stdin.close(); self.assertEqual((p.stdout.read(), p.wait(5)), ('', 0)); p.stdout.close(); p.stderr.close(); self.assertEqual(self.k.sizes, {self.get(i)['conversation']: 200000}); self.assertEqual(self.get(i)['asks'], [])
 
     def test_bad_requests(self):
         for method, path, raw, status in (('POST', '/agents', '{nope', 400), ('POST', '/agents', '[]', 400), ('POST', '/agents', json.dumps({'folder': '/etc'}), 403), ('GET', '/nothing', None, 404), ('POST', '/agents/koi-x/explode', '{}', 404), ('POST', '/agents/koi-x/send', '{"text":"x"}', 404), ('POST', '/agents', '"' + 'x' * 300000 + '"', 413)):
@@ -77,6 +101,18 @@ class Api(unittest.TestCase):  # borrows helpers, not tests, from Control
     def test_hook_stays_out_of_the_way(self):
         i = self.start('ask', 'need')
         for tool, env in (('AskUserQuestion', {}), ('Bash', {'KOI_STATE': '/nowhere'})): p = self.hook(**env); self.ask(p, tool); self.assertEqual((p.stdout.read(), p.stderr.read(), p.wait(3)), ('', '', 0)); p.stdout.close(); p.stderr.close()
+
+    def test_a_question_survives_a_new_helper(self):
+        """After an update the helper starts again. The question must come back to the page, not only stay in the terminal."""
+        d = Path(self.h.tmp.name) / 'again'; (d / 'run').mkdir(parents=True); path = str(d / 'run' / 'koi.sock'); heard = []
+        def helper(answer):
+            s = socket.socket(socket.AF_UNIX); s.bind(path); s.listen(); s.settimeout(8); c, _ = s.accept(); text = b''
+            while b'npm i' not in text: text += c.recv(9999)
+            heard.append(text)
+            if answer: c.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s' % (len(answer), answer))
+            c.close(); s.close(); os.unlink(path)
+        self.start('ask', 'need'); t = threading.Thread(target=helper, args=(b'',)); t.start(); self.until(lambda: os.path.exists(path)); p = self.hook(KOI_STATE=str(d)); self.ask(p); t.join(); time.sleep(.4); self.assertIsNone(p.poll()); helper(b'{"behavior": "allow"}')
+        self.assertEqual(json.loads(p.stdout.read())['hookSpecificOutput']['decision'], {'behavior': 'allow'}); self.assertEqual(p.wait(3), 0); self.assertEqual(len(heard), 2); p.stdout.close(); p.stderr.close()
 
     def koi(self, *args, cwd=None, **env): return subprocess.run([sys.executable, str(KOI), *args], capture_output=True, text=True, cwd=cwd, env={**os.environ, **env})
     def test_commands(self):

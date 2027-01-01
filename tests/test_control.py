@@ -1,15 +1,17 @@
-import json, os, sys, tempfile, time, unittest
+import json, os, sys, tempfile, threading, time, unittest
+from unittest import mock
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / 'helper'))
 import koi
-from tests.fixtures import Home, bot, tool, you
+from tests.fixtures import Home, bot, note, tool, you
+from tests.pace import SLOW
 FAKE = [sys.executable, str(Path(__file__).parent / 'fake_claude.py')]
 
 class Control(unittest.TestCase):
     def setUp(self):
         self.h = Home(); self.addCleanup(self.h.close); os.environ['CLAUDE_CONFIG_DIR'] = str(self.h.home); self.dir = Path(self.h.tmp.name) / 'state'; self.k = koi.Koi(self.h.home, self.dir, claude=FAKE); self.addCleanup(lambda: self.k.tmux.run('kill-server')); self.k.allow(self.h.work)
     def until(self, what, seconds=6):
-        end = time.time() + seconds
+        end = time.time() + seconds * SLOW
         while time.time() < end:
             v = what()
             if v: return v
@@ -34,12 +36,12 @@ class Control(unittest.TestCase):
         for n, t in enumerate(texts): self.k.send(i, t); self.until(lambda: len(self.said(i)) == n + 1)
         self.assertEqual(self.said(i), texts)
 
-    def test_message_reaches_a_busy_agent(self): i = self.start('work', 'work'); self.k.send(i, 'and this'); self.until(lambda: 'and this' in self.said(i))
+    def test_message_reaches_a_busy_agent_when_you_want_it_now(self): i = self.start('work', 'work'); self.k.send(i, 'and this', now=True); self.until(lambda: 'and this' in self.said(i))
     def test_empty_message_is_refused(self): self.refused(400, self.k.send, self.start(), '  \n')
     def test_unknown_agent(self): self.refused(404, self.k.send, 'koi-nope', 'x')
 
     def test_waiting_agent_gets_no_typing(self):
-        i = self.start('ask', 'need'); self.assertIn('question', self.refused(409, self.k.send, i, 'hello')); self.assertEqual(self.said(i), ['ask'])
+        i = self.start('ask', 'need'); self.assertTrue(self.k.send(i, 'hello')['queued']); self.k.pump(); self.assertEqual(self.said(i), ['ask']); self.assertEqual(self.get(i)['held']['why'], 'terminal')
 
     def test_question_that_appears_mid_message_is_not_answered(self):
         i = self.start(); self.refused(409, self.k.send, i, 'flip'); time.sleep(.2); self.assertNotIn(b'\r', next(self.h.home.glob('keys-*')).read_bytes())
@@ -66,9 +68,16 @@ class Control(unittest.TestCase):
             q = self.k.asked(self.payload(i, command='npm install')); ask = self.get(i)['ask']; self.assertEqual((ask['kind'], ask['text'], ask['detail'], ask['tool']), ('permission', 'Can I run this command?', 'npm install', 'Bash')); self.assertFalse(q.event.is_set())
             self.k.answer(i, ask['id'], yes); self.assertTrue(q.event.wait(1)); self.assertEqual(q.decision, decision); self.refused(409, self.k.answer, i, ask['id'], yes)
 
+    def test_a_question_names_the_sub_agent_that_asked(self):
+        i = self.start('ask', 'need'); sid = next(iter(koi.scan(self.h.home).values()))['sessionId']; base = self.h.home / 'projects' / 'slug' / sid / 'subagents'; base.mkdir(parents=True)
+        for n in ('a1', 'a2'): (base / f'agent-{n}.meta.json').write_text(json.dumps({'agentType': 'general-purpose', 'description': f'Sub {n}'})); (base / f'agent-{n}.jsonl').write_text(json.dumps(you('Go', origin=None)) + '\n')
+        q = self.k.asked({**self.payload(i, command='npm install'), 'agent_id': 'a2', 'agent_type': 'general-purpose'}); a = self.get(i); self.assertEqual((a['ask']['sub'], [(s['id'], s['state']) for s in a['subs']]), ('a2', [('a2', 'need'), ('a1', 'work')])); self.assertIn('Answer', self.refused(409, self.k.remove_sub, i, 'a2'))
+        self.k.answer(i, q.id, True); self.assertEqual({s['state'] for s in self.get(i)['subs']}, {'work'}); self.k.asked(self.payload(i, command='x')); a = self.get(i); self.assertIsNone(a['ask']['sub']); self.assertEqual({s['state'] for s in a['subs']}, {'work'})
+        self.k.asks.clear(); self.k.asked({**self.payload(i, command='x'), 'agent_id': ['odd']}); self.assertIsNone(self.get(i)['ask']['sub'])
+
     def test_edit_question_names_the_file(self): i = self.start('ask', 'need'); self.k.asked(self.payload(i, 'Edit', file_path='/x/a.py', new_string='z')); a = self.get(i)['ask']; self.assertEqual((a['text'], a['detail']), ('Can I change this file?', '/x/a.py'))
     def test_answered_in_the_terminal(self): i = self.start('ask', 'need'); q = self.k.asked(self.payload(i, command='x')); self.k.forget(q); self.assertEqual(self.get(i)['ask']['kind'], 'terminal'); self.refused(409, self.k.answer, i, q.id, True)
-    def test_choices_and_plans_go_to_the_terminal(self):
+    def test_odd_choices_and_plans_go_to_the_terminal(self):
         i = self.start('ask', 'need')
         for t in ('AskUserQuestion', 'ExitPlanMode'): self.assertIsNone(self.k.asked(self.payload(i, t))); a = self.get(i)['ask']; self.assertEqual((a['kind'], a['detail']), ('terminal', f'koi attach {i}'))
 
@@ -88,10 +97,20 @@ class Control(unittest.TestCase):
 
     def trust(self): (self.h.home / 'ask-trust').touch(); i = self.k.start(self.h.work, 'hi'); return i, self.until(lambda: (a := self.get(i)) and a['ask'] and a)
     def test_trust_question_is_shown_and_left_alone(self):
-        i, a = self.trust(); self.assertEqual((a['state'], a['ask']['kind'], a['ask']['detail'], a['folder']), ('need', 'trust', str(self.h.work), str(self.h.work))); self.refused(409, self.k.send, i, 'hello'); self.refused(409, self.k.stop, i); time.sleep(.3); self.assertEqual(next(self.h.home.glob('keys-*')).read_bytes(), b'')
+        i, a = self.trust(); self.assertEqual((a['state'], a['ask']['kind'], a['ask']['detail'], a['folder']), ('need', 'trust', str(self.h.work.resolve()), str(self.h.work.resolve()))); self.refused(409, self.k.send, i, 'hello'); self.refused(409, self.k.stop, i); time.sleep(.3); self.assertEqual(next(self.h.home.glob('keys-*')).read_bytes(), b'')
     def test_trust_yes(self): i, a = self.trust(); self.k.answer(i, a['ask']['id'], True); self.in_state(i, 'rest'); self.assertEqual(self.said(i), ['hi'])
+    def test_trust_yes_from_two_windows_presses_enter_once(self):
+        i, a = self.trust(); key = self.k.tmux.key; enters = []; errors = []
+        def press(name, *keys): key(name, *keys); keys == ('Enter',) and enters.append(1)
+        def yes():
+            try: self.k.answer_trust(i, True)
+            except koi.Refused as e: errors.append(e.status)
+        with mock.patch.object(self.k.tmux, 'key', press): ts = [threading.Thread(target=yes) for _ in range(2)]; [t.start() for t in ts]; [t.join() for t in ts]
+        self.assertEqual((len(enters), errors), (1, [409])); self.in_state(i, 'rest')
     def test_trust_no(self): i, a = self.trust(); self.k.answer(i, a['ask']['id'], False); self.until(lambda: self.get(i) is None)
 
+    def test_agents_ask_through_the_installed_command(self):
+        said = lambda: json.loads(Path(self.k.hooks()).read_text())['hooks']['PermissionRequest'][0]['hooks'][0]['command']; self.assertTrue(said().endswith('koi.py hook')); os.environ['KOI_BIN'] = '/my home/bin/koi'; self.addCleanup(os.environ.pop, 'KOI_BIN'); self.assertEqual(said(), "'/my home/bin/koi' hook")
     def test_new_helper_finds_running_agents(self): i = self.start(); again = koi.Koi(self.h.home, self.dir, claude=FAKE); self.assertEqual([(a['id'], a['managed']) for a in again.agents()], [(i, True)]); self.assertEqual(again.folders()[0]['path'], str(self.h.work.resolve()))
     def test_agent_that_leaves_is_gone(self): i = self.start(); self.k.send(i, 'bye'); self.until(lambda: self.get(i) is None)
 
@@ -109,12 +128,40 @@ class Control(unittest.TestCase):
         i = self.k.start(self.h.work, 'hi', 'website'); self.assertEqual(self.until(lambda: self.get(i))['kind'], 'website'); self.in_state(i, 'rest'); self.assertEqual(self.get(i)['kind'], 'website'); self.assertEqual(koi.Koi(self.h.home, self.dir, claude=FAKE).agents()[0]['kind'], 'website')
         j = self.k.start(self.h.work); self.assertIsNone(self.until(lambda: self.get(j))['kind']); self.refused(400, self.k.start, self.h.work, '', 'castle"'); self.h.session(); self.assertTrue(all(a['kind'] is None for a in self.k.agents() if not a['managed']))
 
+    def test_every_kind_the_page_offers(self):
+        for kind in ('website', 'app', 'fullapp', 'api', 'game', 'data', 'cloud', 'writing', 'improve'): self.assertIn(kind, koi.KIND_NAMES)
+        i = self.k.start(self.h.work, 'hi', 'improve'); self.assertEqual(self.in_state(i, 'rest')['kind'], 'improve')
+
+    def flags(self, *a, **more):
+        i = self.k.start(self.h.work, *a, **more); self.in_state(i, 'rest'); pid = next(p for p, d in self.k.tmux.panes().items() if d['name'] == i); f = json.loads((self.h.home / f'argv-{pid}.json').read_text()); self.assertEqual(f[0], '--settings'); return f[2:], i
+    def test_model_and_permission_mode_reach_claude(self):
+        self.assertEqual(self.flags('hi')[0], ['--permission-mode', 'default']); self.assertEqual(self.flags('hi', None, model='', mode='')[0], ['--permission-mode', 'default'])
+        self.assertEqual(self.flags('hi', None, mode=None)[0], [])  # koi in a terminal follows your own settings
+        self.assertEqual(self.flags('--model x', None, model='opus', mode='plan')[0], ['--permission-mode', 'plan', '--model', 'opus'])
+        for mode in ('default', 'acceptEdits', 'plan', 'auto'): self.assertIn(mode, koi.MODES)
+        self.assertEqual(len(koi.MODES), 4)
+    def test_other_models_and_modes_are_refused(self):
+        for mode in ('bypassPermissions', 'dontAsk', 'manual', 'Default', '--model', ['plan'], {'a': 1}, True): self.assertIn('permission', self.refused(400, lambda: self.k.start(self.h.work, 'hi', mode=mode)), mode)
+        for model in ('gpt', 'opus; rm', '--permission-mode', 'claude-opus-5-6', ['opus'], 7): self.assertIn('model', self.refused(400, lambda: self.k.start(self.h.work, 'hi', model=model)), model)
+        self.assertEqual(self.k.agents(), [])
+    def test_an_agent_can_have_its_own_name(self):
+        f, i = self.flags('hi', name=' Menu  fixer; '); self.assertEqual(f, ['--permission-mode', 'default', '--name', 'Menu fixer;']); self.assertEqual(self.get(i)['name'], 'Menu fixer;')
+        for name in ('-x', '--model', 'a\nb', 'a\tb', 'x' * 81, ['a'], 5): self.refused(400, lambda: self.k.start(self.h.work, 'hi', name=name))
+        self.assertEqual(self.flags('hi', name='  ')[0], ['--permission-mode', 'default'])
+    def test_the_name_shows_before_claude_is_ready(self): (self.h.home / 'ask-trust').touch(); i = self.k.start(self.h.work, 'hi', name='Menu fixer'); self.assertEqual(self.until(lambda: self.get(i))['name'], 'Menu fixer')
+
     def test_remove_a_sub_agent(self):
         i = self.start('hi'); sid = next(iter(koi.scan(self.h.home).values()))['sessionId']; base = self.h.home / 'projects' / 'slug' / sid / 'subagents'; base.mkdir(parents=True)
         def sub(n, *rows): (base / f'agent-{n}.meta.json').write_text(json.dumps({'agentType': 'general-purpose', 'description': n})); open(base / f'agent-{n}.jsonl', 'a').write(''.join(json.dumps(r) + '\n' for r in rows))
         sub('a1', you('Go', origin=None)); sub('a2', you('Go', origin=None), bot('Done')); ids = lambda: [s['id'] for s in self.get(i)['subs']]; self.assertEqual(sorted(ids()), ['a1', 'a2'])
         self.assertIn('Stop it', self.refused(409, self.k.remove_sub, i, 'a1')); self.k.remove_sub(i, 'a2'); self.assertEqual(ids(), ['a1']); self.refused(404, self.k.remove_sub, i, 'a2')
+        self.k = koi.Koi(self.h.home, self.dir, claude=FAKE); self.assertEqual(ids(), ['a1'])  # also after the helper restarts
         sub('a2', you('One more thing', origin=None)); self.assertEqual(sorted(ids()), ['a1', 'a2'])
+        sub('a2', bot('Done')); self.assertEqual(sorted(ids()), ['a1', 'a2']); self.k = koi.Koi(self.h.home, self.dir, claude=FAKE); self.assertEqual(sorted(ids()), ['a1', 'a2'])
+
+    def test_a_failed_one_of_a_view_only_agent_can_leave_the_page(self):
+        info = self.h.session(); self.h.meta('b1', description='Broke'); self.h.write(you('Go', origin=None), sub='b1'); self.h.write(note('b1', 'failed')); i = f"{info['pid']}-{info['startedAt']}"; self.assertEqual([s['end'] for s in self.get(i)['subs']], ['failed'])
+        self.k.remove_sub(i, 'b1'); self.assertEqual(self.get(i)['subs'], []); self.refused(409, self.k.send, i, 'x')
 
     def test_message_arrives_when_the_terminal_is_scrolled_up(self):
         i = self.start(); self.k.tmux.run('copy-mode', '-t', f'={i}:'); self.k.send(i, 'still here'); self.until(lambda: self.said(i) == ['still here'])

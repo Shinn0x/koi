@@ -6,22 +6,68 @@
 
 ![Five projects on floating islands around a pond, each with its own robot](docs/public-page/islands.webp)
 
-Koi is a web page that runs on your own computer. Say what you want to make, and [Claude Code](https://code.claude.com/docs) agents build it. Each agent is a small robot with its own island, so you can see who is working, who is resting and who needs you.
+**[See the guide with pictures](https://claude.ai/artifact/TayixMCAVfdxR9xJZb56wQ)**, [install it](#install), read the [full guide](docs/guide.md) or check [if it is safe](#is-it-safe).
 
-**[See the guide with pictures](https://claude.ai/artifact/TayixMCAVfdxR9xJZb56wQ)** or read the [full guide](docs/guide.md).
+## What is this about?
 
-## What you can do
+[Claude Code](https://code.claude.com/docs) is an AI agent from Anthropic that writes code for you in a terminal. One agent is easy to follow. With three or five it gets hard: every agent has its own window, one waits for your answer, another finished an hour ago, and you don't see it.
 
-- **Start with an idea.** Describe it in your own words. Claude asks a few questions and writes a plan before any code.
-- **Talk to your agents.** Send messages and pictures, answer their questions, and stop them.
-- **Keep track of tasks.** Every project has To do, Doing, Review and Done.
-- **Check the code.** Read each changed line, comment on it, and merge only when you like it.
-- **Finish properly.** Koi checks the tasks, tests, common kinds of secret keys, setup steps and unsaved work.
-- **Choose how they work.** Pick the model, its effort, and what an agent may do without asking.
-- **Get an alert** when an agent needs you, finishes or fails.
-- **Find the results.** Files and links from an agent are in one place, and you can open them there.
-- **Know your usage.** See how much of your Claude plan is used, and when it starts again.
+Koi puts all of them on one friendly web page, a bit like a small game:
+
+- Every agent is a **robot with its own floating island**.
+- A robot at work builds something on its island. A resting one sits or sleeps in the garden in the middle, by the koi pond.
+- When an agent needs you, its island gets an **orange ring**.
+- Click a robot to talk to it, answer its question, or see what it made.
+
+Koi is more than something to look at. You can take a project all the way on this page: describe the idea, agree on a plan, follow the tasks, check the code, and finish the project. After the setup you hardly need the terminal.
+
+The page runs on your own computer and uses the Claude Code you already have. Koi is free and open source.
+
+## Who is it for?
+
+- You run **more than one agent** and want to see at a glance who needs you.
+- You are **new to coding** or don't like the terminal, and want buttons and plain words.
+- You want to **check what an agent changed** before you keep it.
+- Your agents run **on a server**, and you want to see them from your own browser.
+
+## From idea to finished
+
+**1. Say what you want to make.** Claude asks a few questions and writes a plan. No code is written until you say yes.
+
+![The New agent window with a field for your idea, kinds of projects, and a preview of the new island](docs/public-page/new.webp)
+
+**2. Watch the tasks.** The plan becomes tasks: To do, Doing, Review and Done. Start one with a click, and a robot gets to work.
+
+![The tasks of a plant shop in four columns, below the islands](docs/public-page/board.webp)
+
+**3. Answer when an agent asks.** You see the exact command or change before you allow it.
+
+**4. Check the code.** Read every changed line, click one to comment, and send it back if something should be different. In a Git project each agent works in its own copy, and nothing is merged until you click.
+
+![Changed code with a comment on one line and the answer of the agent](docs/public-page/review.webp)
+
+**5. Finish it.** Koi checks the tasks, tests, common kinds of secret keys, setup steps and unsaved work. An agent can fix what is missing.
+
+## Also in Koi
+
+- **Choose how they work.** Pick the model, its effort, and what an agent may do without asking. For all projects, one project or one agent.
+- **Rules.** Write down once how Claude should work, for every project or just one.
+- **Alerts** when an agent needs you, finishes or fails.
+- **Sub-agents.** When an agent gets helpers, you see them too.
+- **Results.** Files and links from an agent are in one place, and you can open them there.
+- **Your usage.** See how much of your Claude plan is used, and when it starts again.
 - **Tidy up safely.** When you remove an agent, its tasks go too. Koi asks first, you can undo it, and your files stay.
+- **Different looks**, and islands that are never all the same.
+
+## How it works
+
+| Part | What it does |
+|---|---|
+| **The page** in your browser | Shows the islands and sends your messages |
+| **The Koi helper**, in the background | Serves the page, starts your agents and passes your messages on |
+| **Claude Code**, the official program | Does the work, with your own sign-in and plan |
+
+All three run on your computer. Your agents keep running when you close the page.
 
 ## Install
 

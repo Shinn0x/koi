@@ -6,7 +6,7 @@
 
 ![Five projects on floating islands around a pond, each with its own robot](docs/public-page/islands.webp)
 
-**[See the guide with pictures](https://claude.ai/artifact/TayixMCAVfdxR9xJZb56wQ)**, [install it](#install), read the [full guide](docs/guide.md) or check [if it is safe](#is-it-safe).
+**[See the guide with pictures](https://claude.ai/artifact/RkuzWccvSW2FzFgM2TTPAQ)**, [install it](#install), read the [full guide](docs/guide.md) or check [if it is safe](#is-it-safe).
 
 ## What is this about?
 

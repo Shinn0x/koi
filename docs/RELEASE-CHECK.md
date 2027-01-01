@@ -164,4 +164,4 @@ Fixing these turned up three more, also fixed: a message whose text showed late 
 
 1. Windows without WSL 2: left for later.
 2. Shin said yes to the release on 2 January 2027. The new guide page goes live with it.
-3. All tests are green on the released commit, here and at GitHub.
+3. All tests are green on the released commit, here and at GitHub. The three Firefox tests only run here: on GitHub's computers, without a graphics card, Firefox never gets the 3D page open.

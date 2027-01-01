@@ -1,3 +1,5 @@
+<img src="web/icon.svg" width="72" alt="">
+
 # Koi
 
 **See all your Claude Code agents as little robots on floating islands, and take a project from idea to finished on one page.**
@@ -17,6 +19,9 @@ Koi is a web page that runs on your own computer. Say what you want to make, and
 - **Finish properly.** Koi checks the tasks, tests, common kinds of secret keys, setup steps and unsaved work.
 - **Choose how they work.** Pick the model, its effort, and what an agent may do without asking.
 - **Get an alert** when an agent needs you, finishes or fails.
+- **Find the results.** Files and links from an agent are in one place, and you can open them there.
+- **Know your usage.** See how much of your Claude plan is used, and when it starts again.
+- **Tidy up safely.** When you remove an agent, its tasks go too. Koi asks first, you can undo it, and your files stay.
 
 ## Install
 

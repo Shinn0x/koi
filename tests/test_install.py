@@ -1,4 +1,4 @@
-import fcntl, json, os, re, shlex, shutil, signal, subprocess, sys, threading, time, unittest
+import fcntl, fnmatch, json, os, re, shlex, shutil, signal, subprocess, sys, threading, time, unittest
 from tests.computer import Computer, OLD_KOI, ROOT, SERVICES, packed
 
 TMUX = 'tmux/tmux-builds/releases/download/v3.8a/tmux-3.8a-{}.tar.gz'
@@ -156,5 +156,10 @@ class Install(Computer):
     def test_images(self):
         out = self.installer('--image', 'someone/their-koi:2'); self.assertIn("from='image someone/their-koi:2'", out); self.assertEqual(self.pack(KOI_IMAGE='someone/their-koi:2').stdout, out); r = self.pack(KOI_IMAGE="x'; rm"); self.assertNotEqual(r.returncode, 0); self.assertEqual(r.stdout, ''); self.assertNotEqual(self.pack('--what').returncode, 0)
         r = subprocess.run([sys.executable, str(self.src / 'helper/page.py'), 'install'], capture_output=True, text=True, env={**os.environ, 'KOI_IMAGE': 'someone/their-koi:2'}); self.assertEqual((r.returncode, r.stdout), (0, out))
+
+class Image(unittest.TestCase):
+    def test_docker_gets_every_file_the_page_is_built_from(self):
+        lets = [l[1:] for l in (ROOT / '.dockerignore').read_text().splitlines() if l.startswith('!')]; build = (ROOT / 'web/build.mjs').read_text(); named = {f for f in re.findall(r"'([\w./-]+\.(?:css|html|svg|js))'", build) if not f.startswith(('dist/', 'extra/', 'node_modules/')) and f[0] != '.'} | {'build.mjs', 'package.json', 'package-lock.json'}
+        self.assertIn('review.css', named); self.assertEqual([f for f in sorted(named) if not any(fnmatch.fnmatch(f'web/{f}', l) for l in lets)], [])
 
 if __name__ == '__main__': unittest.main()

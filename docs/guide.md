@@ -1,3 +1,5 @@
+<img src="../web/icon.svg" width="72" alt="">
+
 # Koi guide
 
 Koi has two parts:

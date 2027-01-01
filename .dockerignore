@@ -2,7 +2,7 @@
 !helper/*.py
 !helper/install.sh
 !web/index.html
-!web/style.css
+!web/*.css
 !web/icon.svg
 !web/build.mjs
 !web/package.json

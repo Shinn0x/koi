@@ -4,7 +4,7 @@
 
 **See all your Claude Code agents as little robots on floating islands, and take a project from idea to finished on one page.**
 
-![Five projects on floating islands around a pond, each with its own robot](docs/public-page/islands.webp)
+![Five projects on floating islands around a pond, each with its own robot](docs/public-page/koi-islands.webp)
 
 **[See the guide with pictures](https://claude.ai/artifact/RkuzWccvSW2FzFgM2TTPAQ)**, [install it](#install), read the [full guide](docs/guide.md) or check [if it is safe](#is-it-safe).
 
@@ -34,17 +34,17 @@ The page runs on your own computer and uses the Claude Code you already have. Ko
 
 **1. Say what you want to make.** Claude asks a few questions and writes a plan. No code is written until you say yes.
 
-![The New agent window with a field for your idea, kinds of projects, and a preview of the new island](docs/public-page/new.webp)
+![The New agent window with a field for your idea, kinds of projects, and a preview of the new island](docs/public-page/koi-new.webp)
 
 **2. Watch the tasks.** The plan becomes tasks: To do, Doing, Review and Done. Start one with a click, and a robot gets to work.
 
-![The tasks of a plant shop in four columns, below the islands](docs/public-page/board.webp)
+![The tasks of a plant shop in four columns, below the islands](docs/public-page/koi-board.webp)
 
 **3. Answer when an agent asks.** You see the exact command or change before you allow it.
 
 **4. Check the code.** Read every changed line, click one to comment, and send it back if something should be different. In a Git project each agent works in its own copy, and nothing is merged until you click.
 
-![Changed code with a comment on one line and the answer of the agent](docs/public-page/review.webp)
+![Changed code with a comment on one line and the answer of the agent](docs/public-page/koi-review.webp)
 
 **5. Finish it.** Koi checks the tasks, tests, common kinds of secret keys, setup steps and unsaved work. An agent can fix what is missing.
 

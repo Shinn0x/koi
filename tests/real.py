@@ -83,7 +83,7 @@ def docs():
     """A document that you give to a task. The agent reads it without asking you."""
     c = http.client.HTTPConnection('localhost', PORT, timeout=20); c.request('POST', '/api/projects/docs?name=Fruit%20list.md', b'# Fruit\n\nThe fruit of this week is the PAPAYA.\n', {'Cookie': f'koi_{PORT}={key}', 'Origin': f'http://localhost:{PORT}'}); r = c.getresponse(); d = json.loads(r.read()); ok('a document arrives', r.status == 201)
     at = work / 'docs'; at.mkdir(); p = post('/projects/open', folder=str(at))[1]['project']; board = lambda: next(x for x in json.loads(ask('GET', '/api/projects')[1])['projects'] if x['id'] == p['id']); post(f"/projects/{p['id']}/tasks", rev=board()['rev'], title='Reply with only the name of the fruit of this week', docs=[d['id']]); t = lambda: board()['tasks'][-1]; ok('the task has it', t()['docs'] == [{k: d[k] for k in ('id', 'name', 'size')}])
-    post(f"/projects/{p['id']}/tasks/{t()['id']}/start", rev=board()['rev']); asked = []; ok('the agent read it', until(lambda: (asked.extend(asking()), t()['col'] == 'review')[1], 70) and until(lambda: 'PAPAYA' in said(t()['agent']['id']).upper(), 5)); ok('and never asked you', not [a for a in asked if 'Fruit' in str(a)])
+    post(f"/projects/{p['id']}/tasks/{t()['id']}/start", rev=board()['rev']); asked = []; ok('the agent read it', until(lambda: (asked.extend(asking()), t()['col'] == 'review')[1], 70) and until(lambda: 'PAPAYA' in said(t()['agent']['id']).upper(), 5)); ok('and never asked you', not [a for a in asked if 'Fruit' in str(a)]); return t()['agent']['id']
 
 def three():
     """One agent does three tasks in its own copy of a Git project. The second needs a file that is newer than the copy, and the third waits for the second."""
@@ -110,7 +110,7 @@ try:
     i = got.get('one'); s, d = post('/projects/open', folder=agents[i]['folder'], agents=True); p = d.get('project') or {}; card = lambda: next((t for t in next(x for x in json.loads(ask('GET', '/api/projects')[1])['projects'] if x['id'] == p['id'])['tasks'] if (t['agent'] or {}).get('id') == i), None)
     ok('a board takes in an agent that was there first', s == 201 and card() and card()['col'] == 'doing'); post(f'/agents/{i}/send', text='Reply with only the word BOARD.'); ok('and its task goes to Review when it has finished', until(lambda: card()['col'] == 'review'))
     h.send_signal(signal.SIGTERM); h.wait(); n = len(seen_down); until(lambda: len(seen_down) > n, 10); agents.clear(); h = helper(); ok('helper restart: page recovers, agents still there', until(lambda: all(i in agents for i in got.values() if i), 15))
-    for i in got.values(): ok('remove', post(f'/agents/{i}/remove')[0] == 200 and until(lambda: i not in agents, 10))
+    for i in filter(None, got.values()): ok('remove', post(f'/agents/{i}/remove')[0] == 200 and until(lambda: i not in agents, 10))
 finally:
     done = True; koi('down'); subprocess.run(['tmux', '-S', str(state / 'tmux.sock'), 'kill-server'], capture_output=True); h.terminate(); h.wait(); shutil.rmtree(work); shutil.rmtree(state); forget(work)
 print('ALL PASS' if not bad else f'{len(bad)} FAILED'); sys.exit(bool(bad))

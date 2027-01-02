@@ -79,7 +79,6 @@ async function begin(undo, list = [], { w = 1440, h = 860, first = true, hello =
   await c('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }, LIGHT] });  // not whatever this computer is set to
   /* Without a graphics card every frame takes long, so there most frames move things but skip the drawing. A test about pictures sets window.everyFrame. */
   if (process.env.CI) await c('Page.addScriptToEvaluateOnNewDocument', { source: WINDOWS ? skip(1000) : SKIP });  // GitHub’s Windows computers are the slowest
-  /* The leaves move all the time. That is too much for GitHub's Macs, which have no graphics card. The tests on Linux keep them. */
   const ev = async x => { const r = await c('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(`${x}\n${r.result.exceptionDetails.exception?.description}`); return r.result?.result?.value; };
   /* waits until the expression is true, and fails with its last value */
   const is = async (name, x, ms = 5000) => { const end = Date.now() + ms * (process.env.CI ? 4 : 1); let v; do { v = await ev(x).catch(e => e.message); if (v === true) return; await sleep(60); } while (Date.now() < end); assert.fail(`${name}: ${JSON.stringify(v)}`); };

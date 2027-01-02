@@ -41,7 +41,7 @@ for (const [name, sizes] of [['100% and 125%', [[1440, 860, 1], [1152, 688, 1.25
 });
 part('a full card in a low window', [agent(1, need(perm('f0')))], async t => {
   const full = id => perm(id, { detail: 'cd shop &&\n  rm -rf build && echo hi', about: 'Clean the build', always: true, rules: ['Bash(rm:*)'], odd: ['U+202E RIGHT-TO-LEFT OVERRIDE'] }); await t.pick(0); let n = 0;
-  for (const [w, h] of [[1440, 860], [1280, 720], [1152, 560], [900, 420], [390, 640]]) { await t.size(w, h); t.put('koi-1', need(full(`f${++n}`))); await t.is(`card ${n}`, `app.agents[0].ask.id==='f${n}'`); await sleep(700); await t.shot(`full-${w}`); assert.ok(await t.ev(honest), `${w}x${h}`); if (h > 800) assert.ok(await t.ev(YES), 'two lines show whole'); assert.ok(await t.ev(`!!(${q('.ask .odd')}.compareDocumentPosition(${q('.ask code')})&4)`), 'the warning comes before the text');
+  for (const [w, h] of [[1440, 860], [1280, 720], [1152, 560], [900, 420], [390, 640]]) { await t.size(w, h); t.put('koi-1', need(full(`f${++n}`))); await t.is(`card ${n}`, `app.agents[0].ask.id==='f${n}'`); await sleep(700); await t.shot(`full-${w}`); await t.is(`${w}x${h}`, honest); /* Yes waits half a second after a new question, longer on a slow computer */ if (h > 800) assert.ok(await t.ev(YES), 'two lines show whole'); assert.ok(await t.ev(`!!(${q('.ask .odd')}.compareDocumentPosition(${q('.ask code')})&4)`), 'the warning comes before the text');
     await t.ev(`${q('.ask .t')}.focus()`); await t.key('Tab', 9); await t.key('End', 35); await t.is(`only the keyboard at ${w}x${h}`, YES); }
 });
 part('wheel, keys and a new size', [agent(1, need(perm('w0')))], async t => {

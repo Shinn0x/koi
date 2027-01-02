@@ -231,7 +231,7 @@ function focus(b) { goal.follow = true; user = false; const rests = b.s === 'res
 /* While you hold the world, the camera waits. Only a real move makes the view yours: a click leaves the camera to whatever the click did. */
 let grip = null, hand = false; /* hand: you went here yourself, so a click on empty space leaves the view alone */ const release = () => { if (grip && cam.position.distanceTo(grip) > .05) { user = hand = true; goal.on = goal.follow = false; } grip = null; };
 /* what you look at is on the ground, not below it: then moving and zooming are as fast as they look */
-const GROUND = .6; function settleView() { const d = w.subVectors(ctl.target, cam.position).normalize(); if (d.y > -.1) return; const far = (GROUND - cam.position.y)/d.y; if (far > ctl.minDistance && far < ctl.maxDistance) ctl.target.copy(cam.position).addScaledVector(d, far); }
+const GROUND = .6; function settleView() { const d = w.subVectors(ctl.target, cam.position).normalize(); if (d.y > -.1) return; const far = (GROUND - cam.position.y)/d.y; if (far > ctl.minDistance && far < ctl.maxDistance) { whole += far - ctl.target.distanceTo(cam.position); /* the camera stays where it is, so this isn't zooming in */ ctl.target.copy(cam.position).addScaledVector(d, far); } }
 /* you can go to every island, and not get lost beyond the last one */
 function fence() { const x = ctl.target.x - bound.c.x, z = ctl.target.z - bound.c.z, far = Math.hypot(x, z), R = bound.r + 2; if (far <= R) return; const k = R/far - 1; for (const p of [ctl.target, cam.position]) { p.x += x*k; p.z += z*k; } }
 /* a name that lies over the world is no wall: scrolling and dragging go through it, a click is still its own */

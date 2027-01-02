@@ -4,6 +4,9 @@ export const long = ms => { const s = Math.max(0, Math.round(ms/1000)), m = s/60
 /* Is a working agent getting on? After ten minutes without a step it says so. It may still be busy with one long command */
 export const QUIET = 6e5;
 export const lastStep = (a, now = Date.now()) => { if (!a.step) return ''; const n = now - a.step; return n >= QUIET ? `no step for ${long(n)}` : n < 4500 ? 'last step just now' : `last step ${long(n)} ago`; };
+/* tests that run now, where, and for how long */
+export const testsAt = (a, near = 'on this computer') => ({ github:'on GitHub', both:'here and on GitHub' })[a.testingOn] ?? near;
+export const testing = (a, near) => `Testing ${testsAt(a, near)} for ${long(Date.now() - a.testing)}`.replace('  ', ' ');
 export const first = t => t && t[0].toUpperCase() + t.slice(1);
 
 /* in your own time zone, always with AM or PM */

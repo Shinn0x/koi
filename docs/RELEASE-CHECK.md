@@ -161,6 +161,11 @@ Built on 2 January 2027, after the lines above. Every test was green on the fina
 | The window for a new sub-agent, in light, dark and on a phone | PASS | `helper.test.mjs` |
 | Learn with a teacher: the form, the steps, the three answers, and an island that grows | PASS | `learn.test.mjs`; `test_lesson.py`; `ideas.test.mjs`: a teacher. Also tried by hand with a real Claude: it did not accept work that wasn't there |
 | Larger Help and About | PASS | `hello.test.mjs`: help, ideas and who made it |
+| **Testing** says where: on this computer or on GitHub. An agent that waits for GitHub's tests isn't shown as resting | PASS | `test_results.py`; `quick.test.mjs`: testing is a status of its own |
+| The window that starts a task shows its whole text, large | PASS | `board.test.mjs`: a task is easy to read before it starts |
+| A file in Results can be made larger and smaller, with limits | PASS | `viewer.test.mjs`, in Chrome and Firefox |
+| Documents for a to-do: added with a button, dropped or pasted, never lost when the window closes, and refused when they can hold keys | PASS | `docs.test.mjs`; `test_board.py`: documents for a task; `test_account.py`: documents |
+| An agent reads the documents of its task without asking, and can't change them | PASS | `ONLY=docs tests/real.py` with a real agent, a text document |
 
 ## Safety
 

@@ -56,7 +56,8 @@ Errors that every address below an agent can give:
 | `step` | When the agent, or one of its sub-agents, last did something, in milliseconds, or `null`. The page makes “Last step 12 s ago” from it |
 | `lesson` | Only for `kind: "learn"`: the steps in the `LEARNING.md` of its folder, `[{title, done}]`, or `null` while there are none. Such an agent never gets its own copy |
 | `files` | Files and links it made or named: `id`, `name`, `kind`, `size`, `url` for a link, `path` for a file, and `at`. A file is in the agent's folder, or in Claude's own temporary folder if the agent named it in a reply |
-| `testing` | Since when a test command runs, in milliseconds, or `null`. In front while the agent works, or in the background while it rests (`background` is `true` then). Koi knows it by the command, or by what Claude wrote about it, such as “Run all tests” |
+| `testing` | Since when a test command runs, in milliseconds, or `null`. In front while the agent works, or in the background while it rests (`background` is `true` then). Koi knows it by the command, or by what Claude wrote about it, such as “Run all tests”. Waiting for tests on GitHub counts too, and so do the tests of a sub-agent its main agent waits for |
+| `testingOn` | Where they run: `here`, `github`, `both`, or `null` |
 | `counts` | Whether this agent says how much of your Claude plan is used. `false` for one that started before Koi could show it, until you restart it, and for one started outside Koi |
 | `context` | How full the conversation is, or `null` before the first answer. `size` and `percent` are `null` until Claude Code has said how much fits. `sure: false` means that `size` is Claude Code's usual limit for this model, `true` means Claude Code said it itself (`/context`) |
 | `asks` | Every open question, oldest first. See below |

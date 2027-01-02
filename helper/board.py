@@ -48,18 +48,18 @@ def load(path, good):
 
 
 def how(d): return d.get('mode') if d.get('mode') in HOW else None
-def cleaned(task): return {'detail': '', 'agent': None, 'wait': None, 'from': None, 'turns': 0, 'note': '', 'at': 0, **task}
+def cleaned(task): return {'detail': '', 'docs': [], 'agent': None, 'wait': None, 'from': None, 'turns': 0, 'note': '', 'at': 0, **task}
 def good_board(d):
     a_text = lambda t, *keys: all(isinstance(t.get(k), str) for k in keys)
-    return a_text(d, 'id', 'name', 'folder') and type(d.get('rev')) is int and isinstance(d.get('tasks'), list) and all(isinstance(t, dict) and a_text(t, 'id', 'title') and t.get('col') in COLUMNS and isinstance(t.get('detail', ''), str) and (t.get('agent') is None or isinstance(t['agent'], dict) and a_text(t['agent'], 'sid', 'name')) and (t.get('wait') is None or isinstance(t['wait'], dict) and a_text(t['wait'], 'id', 'sid', 'name')) for t in d['tasks'])
+    return a_text(d, 'id', 'name', 'folder') and type(d.get('rev')) is int and isinstance(d.get('tasks'), list) and all(isinstance(t, dict) and a_text(t, 'id', 'title') and t.get('col') in COLUMNS and isinstance(t.get('detail', ''), str) and isinstance(t.get('docs', []), list) and all(isinstance(x, dict) and a_text(x, 'id', 'name') for x in t.get('docs', [])) and (t.get('agent') is None or isinstance(t['agent'], dict) and a_text(t['agent'], 'sid', 'name')) and (t.get('wait') is None or isinstance(t['wait'], dict) and a_text(t['wait'], 'id', 'sid', 'name')) for t in d['tasks'])
 
 
-def a_task(title, detail='', col='todo'):
+def a_task(title, detail='', col='todo', docs=()):
     title, detail = ' '.join(title.split()) if isinstance(title, str) else '', detail.strip() if isinstance(detail, str) else ''
     if not title: raise Refused(400, 'Give the task a title.', field='title')
     if len(title) > TITLE: raise Refused(400, 'That title is too long.', field='title')
     if len(detail) > DETAIL: raise Refused(400, 'That text is too long.', field='detail')
-    return cleaned({'id': f't-{secrets.token_hex(3)}', 'title': title, 'detail': detail, 'col': col, 'at': now()})
+    return cleaned({'id': f't-{secrets.token_hex(3)}', 'title': title, 'detail': detail, 'docs': list(docs), 'col': col, 'at': now()})
 
 
 class Boards:
@@ -231,7 +231,7 @@ class Work:
         return any(t.get('wait') or t['col'] == 'doing' and t['agent'] and not t['agent'].get('left') for d, trouble in self.boards.all().values() if not trouble for t in d['tasks'])
 
     def shown(self, t):
-        who = t['agent']; return {**{k: t[k] for k in ('id', 'title', 'detail', 'col', 'from', 'turns', 'note', 'at')}, 'agent': who and {'id': who.get('id'), 'sid': who['sid'], 'name': who['name'], 'state': self.live.get(t['id'], 'starting' if t['col'] == 'doing' else 'closed'), 'now': bool(who.get('now'))}, 'wait': t.get('wait') and {k: t['wait'][k] for k in ('id', 'name')}}
+        who = t['agent']; return {**{k: t[k] for k in ('id', 'title', 'detail', 'docs', 'col', 'from', 'turns', 'note', 'at')}, 'agent': who and {'id': who.get('id'), 'sid': who['sid'], 'name': who['name'], 'state': self.live.get(t['id'], 'starting' if t['col'] == 'doing' else 'closed'), 'now': bool(who.get('now'))}, 'wait': t.get('wait') and {k: t['wait'][k] for k in ('id', 'name')}}
 
     # ---- helpers for what the page asks
     def task(self, id, tid):
@@ -270,7 +270,7 @@ class Work:
 
     def words(self, t, folder):
         read = [f for f in ('CLAUDE.md', 'docs/PLAN.md') if os.path.isfile(os.path.join(folder, f))]
-        return f"Task: {t['title']}\n" + (f"\n{t['detail']}\n" if t['detail'] else '') + '\n' + (f"Read {' and '.join(read)}. " if read else '') + 'Do only this task. Don’t commit or push. When you are done, say what you did and how to check it.'
+        return f"Task: {t['title']}\n" + (f"\n{t['detail']}\n" if t['detail'] else '') + self.koi.documents.told(t['docs']) + '\n' + (f"Read {' and '.join(read)}. " if read else '') + 'Do only this task. Don’t commit or push. When you are done, say what you did and how to check it.'
 
     def tell(self, id, before, agent, text, first=None):
         """Types to an agent, without Koi's lock. When that doesn't work, the task goes back to where it was."""
@@ -280,16 +280,16 @@ class Work:
             raise
 
     # ---- what the page asks
-    def add(self, id, rev, title, detail):
+    def add(self, id, rev, title, detail, docs=None):
         def how(d):
             if len(d['tasks']) >= TASKS: raise Refused(409, f'There are already {TASKS} tasks on this board.')
             d['tasks'].append(new)
-        new = a_task(title, detail)
+        new = a_task(title, detail, docs=self.koi.documents.chosen(docs))
         with self.koi.lock: self.boards.change(id, rev, how); return new['id']
 
-    def edit(self, id, tid, rev, title, detail):
-        new = a_task(title, detail)
-        with self.koi.lock: self.boards.change(id, rev, lambda d: None); self.task(id, tid); self.set(id, tid, title=new['title'], detail=new['detail'])
+    def edit(self, id, tid, rev, title, detail, docs=None):  # docs None: they stay as they are
+        new = a_task(title, detail, docs=self.koi.documents.chosen(docs))
+        with self.koi.lock: self.boards.change(id, rev, lambda d: None); self.task(id, tid); self.set(id, tid, title=new['title'], detail=new['detail'], **({} if docs is None else {'docs': new['docs']}))
 
     def start(self, id, tid, rev, agent=None, together=False, mode=None, model=None, own=True):
         with self.koi.lock:

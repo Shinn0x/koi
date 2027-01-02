@@ -38,7 +38,8 @@ async function begin(undo, list = [], { w = 1440, h = 860, first = true, hello =
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'koi-page-')), run = path.join(dir, 'run'); fs.mkdirSync(run); fs.writeFileSync(path.join(run, 'key'), KEY);
   const agents = new Map(list.map(a => [a.id, a])), streams = new Set(), calls = [], ids = [], files = {}, replies = {}, noise = [];
   const helper = http.createServer(async (q, r) => {
-    let body = ''; for await (const c of q) body += c; if (q.url.endsWith('/pictures')) body = JSON.stringify({ png: /PNG/.test(body.slice(0, 8)) });
+    let body = ''; for await (const c of q) body += c; if (q.url.startsWith('/projects/docs?')) { const name = decodeURIComponent(q.url.split('name=')[1]), id = `d-${String(calls.filter(c => c[0] === 'doc').length).padStart(12, '0')}`, no = replies['/projects/docs']; calls.push(['doc', name]); files[id] = [name, body]; if (no?.wait) await no.wait; r.writeHead(no?.status ?? 201, { 'Content-Type': 'application/json' }); return r.end(JSON.stringify(no?.body ?? { id, name, size: body.length, kind: /\.md$/.test(name) ? 'doc' : 'file' })); }
+    if (q.url.endsWith('/pictures')) body = JSON.stringify({ png: /PNG/.test(body.slice(0, 8)) });
     if (q.url === '/events') { r.writeHead(200, { 'Content-Type': 'text/event-stream' }); r.write(`event: all\ndata: ${JSON.stringify([...agents.values()])}\n\n`); streams.add(r); r.on('close', () => streams.delete(r)); return; }
     const json = (s, d) => { r.writeHead(s, { 'Content-Type': 'application/json' }); r.end(JSON.stringify(d)); };
     if (q.url === '/folders' && q.method === 'POST') return json(200, look(JSON.parse(body)));
@@ -79,7 +80,6 @@ async function begin(undo, list = [], { w = 1440, h = 860, first = true, hello =
   /* Without a graphics card every frame takes long, so there most frames move things but skip the drawing. A test about pictures sets window.everyFrame. */
   if (process.env.CI) await c('Page.addScriptToEvaluateOnNewDocument', { source: WINDOWS ? skip(1000) : SKIP });  // GitHub’s Windows computers are the slowest
   /* The leaves move all the time. That is too much for GitHub's Macs, which have no graphics card. The tests on Linux keep them. */
-  if (process.env.KOI_NO_LEAVES) await c('Page.addScriptToEvaluateOnNewDocument', { source: `try{localStorage.getItem('koi')??localStorage.setItem('koi','{"leaves":false}')}catch{}` });
   const ev = async x => { const r = await c('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(`${x}\n${r.result.exceptionDetails.exception?.description}`); return r.result?.result?.value; };
   /* waits until the expression is true, and fails with its last value */
   const is = async (name, x, ms = 5000) => { const end = Date.now() + ms * (process.env.CI ? 4 : 1); let v; do { v = await ev(x).catch(e => e.message); if (v === true) return; await sleep(60); } while (Date.now() < end); assert.fail(`${name}: ${JSON.stringify(v)}`); };

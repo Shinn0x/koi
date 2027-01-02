@@ -44,6 +44,14 @@ class SignIn(Page):
 
 
 class Doors(Page):
+    def test_documents(self):
+        st, d = self.ask('/projects/docs?name=Menu%20plan.pdf', b'%PDF-1.4 ' + b'0' * 3_000_000); self.assertEqual((st, d['name'], d['size'], d['kind']), (201, 'Menu plan.pdf', 3_000_009, 'doc')); at = self.dir / 'documents' / d['id'] / 'Menu plan.pdf'; self.assertEqual((at.stat().st_mode & 0o777, at.parent.stat().st_mode & 0o777), (0o600, 0o700))
+        for name, data, status in (('.env', b'A=1', 415), ('server.pem', b'x', 415), ('', b'x', 400), ('..', b'x', 400), ('a.txt', b'', 400)): self.assertEqual(self.ask(f'/projects/docs?name={name}', data)[0], status, name)
+        self.assertEqual(self.ask('/projects/docs?name=a.txt', b'0' * (page.PICTURE + 1)), (413, {'error': 'That file is larger than 10 MB.'})); self.assertEqual(self.ask('/projects/docs?name=a.txt', b'x', key=False)[0], 401); self.assertEqual(self.ask('/projects/docs?name=%2Fetc%2F..%2Fpasswd%00%0A.txt', b'x')[1]['name'], 'passwd.txt')
+        def get(path, key=True):
+            c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=8); c.request('GET', '/api' + path, headers={'Cookie': f"koi_{self.port}={(self.dir / 'run/key').read_text().strip()}"} if key else {}); r = c.getresponse(); got = r.status, r.read(), dict(r.getheaders()); c.close(); return got
+        st, body, head = get(f"/projects/docs/{d['id']}"); self.assertEqual((st, len(body), head['Content-Type']), (200, 3_000_009, 'application/pdf')); self.assertEqual([get(f'/projects/docs/{x}')[0] for x in ('d-000000000000', 'd-x', '..')], [410, 410, 404]); self.assertEqual(get(f"/projects/docs/{d['id']}", key=False)[0], 401)
+        page_ = self.ask('/projects/docs?name=x.html', b'<script>1</script>')[1]; self.assertIn('sandbox', get(f"/projects/docs/{page_['id']}")[2]['Content-Security-Policy'])
     def test_pictures(self):
         self.k.claude = FAKE; i = self.k.start(self.h.work); self.until(lambda: self.k.agents()[0]['state'] == 'rest'); st, b = self.ask(f'/agents/{i}/pictures', PNG + b'0' * 5_000_000); self.assertEqual(st, 201); kept = self.dir / 'talk' / i / b['id']; self.assertEqual((kept.stat().st_size, kept.stat().st_mode & 0o777), (len(PNG) + 5_000_000, 0o600)); self.assertEqual(self.ask(f'/agents/{i}/send', {'text': 'look', 'pictures': [b['id']]})[0], 202)
         self.assertEqual(self.ask(f'/agents/{i}/pictures', b'<svg>')[0], 415); st, b = self.ask(f'/agents/{i}/pictures', PNG + b'0' * page.PICTURE); self.assertEqual((st, b['error']), (413, 'That picture is larger than 10 MB.')); self.assertEqual(self.ask('/agents/koi-nope/pictures', PNG)[0], 404); self.assertEqual(self.ask(f'/agents/{i}/send', b'0' * 300_000)[0], 413)

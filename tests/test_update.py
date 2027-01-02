@@ -130,7 +130,7 @@ class Uninstall(Computer):
                 state = self.home / 'stuff2' if own else self.state
                 if own: state.mkdir(); (state / 'undo').mkdir(); (state / 'undo/mine.git').write_text('mine'); self.env['KOI_STATE'] = str(state)
                 self.fine(self.install()); copy = self.home / 'a project/.claude/worktrees/koi-abcdef'; copy.mkdir(parents=True, exist_ok=True); (copy / 'x').write_text('mine')
-                for name, text in {'records/f-0123456789.json': json.dumps({'folder': str(self.home / 'a project')}), 'undo/f-0123456789.git/HEAD': 'x', 'review/f-0123456789-sha256.git/HEAD': 'x', 'starts/koi-abcdef.json': '{}', 'hooks-copy.json': '{}'}.items(): p = state / name; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text)
+                for name, text in {'records/f-0123456789.json': json.dumps({'folder': str(self.home / 'a project')}), 'undo/f-0123456789.git/HEAD': 'x', 'review/f-0123456789-sha256.git/HEAD': 'x', 'starts/koi-abcdef.json': '{}', 'hooks-copy.json': '{}', 'documents/d-0123456789ab/Menu plan.pdf': 'x'}.items(): p = state / name; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text)
                 r = self.fine(self.run_koi('uninstall', '--yes')); self.assertIn(f'{state}/undo  (backups of what you undid)', r.stdout); self.assertIn(f'  {copy}\n', r.stdout); self.assertEqual((copy / 'x').read_text(), 'mine')
                 self.assertEqual([str(p.relative_to(state)) for p in state.rglob('*') if p.is_file()] if state.exists() else [], ['undo/mine.git'] if own else [], r.stdout)
     def test_a_state_folder_of_your_own_keeps_what_only_shares_a_name(self):

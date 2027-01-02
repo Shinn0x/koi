@@ -60,7 +60,8 @@ The page runs on your own computer and uses the Claude Code you already have. Ko
 - **The whole chat.** Scroll up to go back to your very first message.
 - **A terminal tab** for an agent, when you want to see what Claude Code itself shows.
 - **Sub-agents.** Give an agent a helper for one job. It gets your words through its main agent, and Koi tells you whether they arrived unchanged.
-- **Results.** Files and links from an agent are in one place, and you can open them there.
+- **Documents for a task.** Add a PDF, a table or a picture to a to-do, and its agent reads it.
+- **Results.** Files and links from an agent are in one place. You can open them there, and make them larger or smaller.
 - **Your usage.** See how much of your Claude plan is used, and when it starts again.
 - **Tidy up safely.** When you remove an agent, its tasks go too. When you remove a task or a project, agents that have nothing else to do go with it. Koi asks first, you can undo it, and your files stay.
 - **Different looks**, and islands that are never all the same.

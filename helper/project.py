@@ -534,7 +534,7 @@ class Projects(board.Work):
             case ['copy']: i = self.copy(get('url'), get('folder'), get('name')); return 202, {'copy': self.copy_view(i)}
             case ['copies', i, 'cancel']: self.cancel(i); return 200, {'copy': self.copy_view(i)}
             case ['copies', i, 'drop']: self.drop_copy(i); return 200, {}
-            case [i, 'tasks']: self.add(i, rev, get('title'), get('detail')); return 201, self.one(i)
+            case [i, 'tasks']: self.add(i, rev, get('title'), get('detail'), get('docs')); return 201, self.one(i)
             case [i, 'find']: self.find(i, get('folder'))
             case [i, 'forget']: return 200, {'removed': self.forget(i, get('agents'))}
             case [i, 'rebuild']: self.rebuild(i, get('folder'))
@@ -542,7 +542,7 @@ class Projects(board.Work):
             case [i, 'mode']: did = self.rule(i, rev, get('mode')); return 200, {**self.one(i), **did}
             case [i, 'github', 'look']: return 200, self.github.look(i)
             case [i, 'github']: self.github.create(i, get('owner'), get('name'), get('public') is True, get('again') is True); return 201, self.one(i)
-            case [i, 'tasks', t, 'edit']: self.edit(i, t, rev, get('title'), get('detail'))
+            case [i, 'tasks', t, 'edit']: self.edit(i, t, rev, get('title'), get('detail'), get('docs'))
             case [i, 'tasks', t, 'start']: self.start(i, t, rev, get('agent'), get('together') is True, get('mode'), get('model'), get('copy') is not False)
             case [i, 'tasks', t, 'wait']: self.wait(i, t, rev, get('agent'))
             case [i, 'tasks', t, 'go']: self.go(i, t, rev)

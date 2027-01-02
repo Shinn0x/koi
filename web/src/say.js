@@ -1,6 +1,7 @@
 /* The message box: waiting messages, Interrupt, commands with /, files with @, pictures, and the quiet line with model, mode and how full it is. */
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }, $ = q => document.querySelector(q), I = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 import { effortRow } from './pickmodel.js'; import { MODES, models, loadModels, short, modelName, withEffort, isModel, split, LEVELS } from './modes.js';
+import { testsAt } from './words.js';
 const many = (n, x) => `${n} ${x}${n === 1 ? '' : 's'}`;
 const MOST = 5, KINDS = /^image\/(png|jpeg|gif|webp)$/;
 
@@ -74,9 +75,9 @@ export function sayBox({ call, toast, now, deliver, took, both, keep, draw, stop
   const over = on => { form.classList.toggle('drop', on); $('.dropHint').hidden = !on; }; form.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); over(true); } }); form.addEventListener('dragleave', e => { if (!form.contains(e.relatedTarget)) over(false); }); form.addEventListener('drop', e => { e.preventDefault(); over(false); add([...e.dataTransfer.files]); });
 
   form.onsubmit = async e => { e.preventDefault(); const { a, k } = now(), t = msg.value.trim(), pics = k ? [] : a.pics ?? []; if (!t && !pics.length) return msg.focus(); await Promise.all(pics.map(p => p.wait)); if (pics.some(p => !p.id)) return; msg.value = ''; keep(); shut(); if (!k) a.pics = []; bad = ''; if (await deliver(a, k, t, pics) && screens.has(t.split(/\s/)[0]) && now().a === a) { $('#tTerm').click(); toast(`${t.split(/\s/)[0]} opens in the terminal.`); } };
-  return { how, paint(a, k, may) { const works = !k && a.managed && a.state === 'work', asks = !k && a.managed && may && a.s === 'need', q = !k && a.managed ? a.queue ?? [] : [], cut = $('#cut'), later = works || asks || !k && !!a.asleep;
-    $('.busy').hidden = !(works || asks || k && a.managed && k.s === 'work'); $('.busy p').textContent = k ? k.job : asks ? 'Waiting for your answer' : a.doing || 'Working'; cut.lastChild.textContent = k ? 'Stop' : 'Interrupt';
+  return { how, paint(a, k, may) { const works = !k && a.managed && a.state === 'work', asks = !k && a.managed && may && a.s === 'need', /* it has answered, but its tests still run */ tests = !k && a.managed && !works && !asks && !a.asleep && a.testing, q = !k && a.managed ? a.queue ?? [] : [], cut = $('#cut'), later = works || asks || !k && !!a.asleep;
+    $('.busy').hidden = !(works || asks || tests || k && a.managed && k.s === 'work'); $('.busy p').textContent = k ? k.job : asks ? 'Waiting for your answer' : tests ? `Not finished yet: its tests run ${testsAt(a)}` : a.doing || 'Working'; cut.hidden = !!tests; cut.lastChild.textContent = k ? 'Stop' : 'Interrupt';
     waiting(a, q);
     $('.sayBox').hidden = !may; $('.say .plus').hidden = !!k; send.classList.toggle('q', later); if (send.dataset.q !== String(later)) { send.dataset.q = later; send.innerHTML = later ? '' : I('<path d="M12 19V5M6 11l6-6 6 6"/>'); if (later) send.append('Queue'); send.setAttribute('aria-label', later ? 'Queue this message. It reads it when it’s ready' : 'Send'); }
-    if (!k && may) $('.busy .dot').className = 'dot ' + (asks ? 'need' : 'work'); if (k || !may) { $('.quiet').hidden = true; $('.pics').hidden = true; $('.pics').dataset.k = ''; } else { quiet(a); pictures(a); } } };
+    if (!k && may) $('.busy .dot').className = 'dot ' + (asks ? 'need' : a.testing ? 'test' : 'work'); if (k || !may) { $('.quiet').hidden = true; $('.pics').hidden = true; $('.pics').dataset.k = ''; } else { quiet(a); pictures(a); } } };
 }

@@ -230,6 +230,7 @@ It can take a while, because your own Git hooks and signing run. Follow `step` t
   "id": "t-1a2b3c",
   "title": "Price list",
   "detail": "Sizes and prices come from one file you can edit.",
+  "docs": [{"id": "d-4f0c2a9b11de", "name": "Price list.pdf", "size": 48213}],
   "col": "doing",
   "agent": {"id": "koi-1a2b3c", "sid": "1d12fb9e-95ed-4e97-a5d0-c253838d81e0", "name": "Price list", "state": "work", "now": true},
   "from": "8c5f0e2f6a…",
@@ -273,7 +274,7 @@ Each gives 200 `{"project": {…}}` when nothing else is said.
 
 | Address | Body | |
 |---|---|---|
-| `tasks` | `{"rev", "title", "detail"}` | 201. Adds a task at the end of To do. `detail` can be empty |
+| `tasks` | `{"rev", "title", "detail", "docs"}` | 201. Adds a task at the end of To do. `detail` can be empty. `docs`: the ids of up to 10 documents, or nothing |
 | `find` | `{"folder": "~/new/place"}` | The folder was moved |
 | `forget` | `{"agents": ["koi-1a2b3c"]}` | 200 `{"removed": ["koi-1a2b3c"]}`. Takes the board off the page, and closes the agents named in `agents`. One that still works, or has a task in another project, stays. `removed` says who left. Without `agents`, nobody closes. The project's folder stays as it is |
 | `rebuild` | `{"folder": null}` | Only when `trouble.why` is `broken`: a new board from `docs/PLAN.md`, with every task in To do. The damaged file is kept |
@@ -285,6 +286,8 @@ Each gives 200 `{"project": {…}}` when nothing else is said.
 | `tasks`, `edit` | 400 | Give the task a title. | `field: "title"` |
 | `tasks`, `edit` | 400 | That title is too long. | `field: "title"` (200 letters) |
 | `tasks`, `edit` | 400 | That text is too long. | `field: "detail"` (5,000 letters) |
+| `tasks`, `edit` | 400 | A task can have up to 10 documents. | `field: "docs"` |
+| `tasks`, `edit` | 410 | One of the documents isn’t there any more. Take it out and add it again. | `field: "docs"`, `gone`: their ids |
 | `tasks` | 409 | There are already 500 tasks on this board. | |
 | all that change a board | 409 | (the sentence of `trouble`) | `why`: `broken` or `newer`, `project` |
 | `find`, `rebuild` | 404 | ~/x doesn’t exist. | `field: "folder"` |
@@ -307,7 +310,7 @@ Who can do the next task. The page asks again when an agent or a task changed.
 
 | Address | Body | |
 |---|---|---|
-| `edit` | `{"rev", "title", "detail"}` | An agent that already has the task doesn't see the change |
+| `edit` | `{"rev", "title", "detail", "docs"}` | An agent that already has the task doesn't see the change. Without `docs` the documents stay as they are |
 | `start` | `{"rev", "agent": null, "together": false, "mode": "default", "model": null, "copy": true}` | From `todo`. Without `agent`, a new agent gets it. `agent` is the id of one that rests in the same folder. The new one works in its own copy of the project if the folder can have one, `copy: false` for the folder itself. An agent that has its own copy, with nothing in it that isn't merged, first gets the newest commit of your project there (only `merge --ff-only`) |
 | `wait` | `{"rev", "agent": "koi-1a2b3c"}` | From `todo`. The task starts by itself when this agent is free, also with no page open. `agent: null`: it doesn't wait any more. The task has `wait: {"id", "name"}` or `null`. If that agent closes, `wait` goes and `note` says why. Several tasks can wait for one agent, and begin in the order of the board |
 | `go` | `{"rev"}` | "Go on", for `stopped` and `closed` in `doing`. Opens the same conversation again |
@@ -343,6 +346,17 @@ Who can do the next task. The page asks again when an agent or a task changed.
 **The first agent in a new project asks if you trust the folder.** Claude Code asks this once for every Git project, also for one that Koi just made. The task is then in `doing` with `agent.state: "need"`, and the question is a `trust` question in the agent's `asks`. Koi never answers it, so show it clearly.
 
 `start`, `go` and `back` can also give the sentences of `POST /agents`, `continue` and `send`. Then the task is where it was.
+
+## Documents for tasks
+
+A document arrives before its task: the page sends the file, gets an id, and names the id in `docs` when it adds or edits a task. In a task, `docs` is a list of `{"id", "name", "size"}`.
+
+| Address | What it does |
+|---|---|
+| `POST /api/projects/docs?name=<file name>` | The body is the file itself, up to 10 MB. 201 with `{"id", "name", "size", "kind"}`. 415 when the name is one that can hold passwords or keys, 400 when the file is empty or has no name, 413 when it is too large |
+| `GET /api/projects/docs/<id>` | The file, with the same safety rules as an agent's files. 410 when it isn't there any more |
+
+Koi keeps the copies in `documents/` in its state folder. The settings of Koi's own agents allow `Read` there and nothing else. A copy that no board names is deleted after a week.
 
 ## `POST /api/projects/look`
 

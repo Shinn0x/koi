@@ -11,6 +11,8 @@ The first time you open the page, a short welcome shows you, step by step, what 
 
 When an agent shows you a picture, for example a mockup, you see it right in the chat. Click it to see it large. A web page that it made has a line that opens it. Clicking the name of a file in the chat opens it too. Koi shows files from the agent's project folder, and the ones an agent names from Claude's own temporary folder.
 
+In the window of a file you choose how large things are. **−** and **+** change the picture, the text or the web page, and a click on the percentage brings back the normal size. You can also hold Ctrl and turn the mouse wheel on a picture or a text, and move a large picture with the mouse. The button with two arrows uses the full window. Drag the corner at the bottom right to change the window itself. Nothing gets too small to read or leaves the screen, and Koi remembers what you chose.
+
 ## The islands
 
 You move around like on a map:
@@ -31,7 +33,7 @@ Every agent works on an island of its own, with its own bridge to a **main islan
 
 To see only some agents, click **needs you**, **testing**, **working** or **resting** at the top. The other islands hide, and every island keeps its place. The list on the left follows too. To see everybody again, click the same button once more, **Show all** above the list, or **All islands**. Esc works too. The choice stays when you open **Tasks**.
 
-**Testing** means that a test command runs. It also counts when the agent has already answered and its tests go on in the background. Then it stays at its desk until they end.
+**Testing** means that tests run, and Koi says where: **on this computer** or **on GitHub**. It also counts when the agent has already answered and its tests go on in the background, when it waits for the tests on GitHub, and when its sub-agent runs them. Then it stays at its desk, its project says **Testing now**, and above the message box you read **Not finished yet**. Koi knows this from what the agent does. It doesn't ask GitHub itself, so when an agent only pushes and doesn't wait for the tests there, it shows as resting.
 
 ## Install
 
@@ -121,7 +123,7 @@ The islands are the main view:
 - **About**, the first tab of the panel, says what the agent was asked, what it does now, who else works on the project, and where the project is.
 - The list on the left puts agents under their project. Click a project to go to its tasks. The button at the top hides the list.
 - The moon at the top turns on dark mode, and the sun turns it off. On a phone, press **…** and choose **Dark mode** or **Light mode**. Until you choose, Koi follows your computer.
-- **Look** changes the style to Clay, Sketch or **Dark mode**, which is the same as the moon button at the top. **Flying fish** and **Leaves and wind** in the same menu can be turned off. The leaves and the wind stand still when your computer asks for less motion.
+- **Look** changes the style. Clay and Sketch are light and have a sun beside them. **Dark mode** has a moon and is the same as the moon button at the top. **Flying fish** and **Leaves and wind** in the same menu can be turned off. The leaves and the wind stand still when your computer asks for less motion.
 
 Click an agent to open its panel:
 
@@ -159,7 +161,8 @@ When a robot without a task stops working on a project, the page asks **Is this 
 
 **Tasks.** Click **Tasks** at the top to see the tasks of all projects. **Tasks** on an island or in an agent's panel shows only that project. A sheet slides up over the islands, so you still see the robots at work. Drag its handle to make it bigger, smaller or to close it. **Add new to-do** also lists the folders where an agent works.
 
-- **To do:** click **Add new to-do**, write what should be done, with details if it needs any, and click **Add**. If you close the window before that, your text is still there when you open it again. **Edit**, under **…** on a card, opens the same window for a task you already have.
+- **To do:** click **Add new to-do**, write what should be done, with details if it needs any, and click **Add**. **Add documents** gives the task files that its agent should read, for example a PDF, a Word file, a table or a picture. You can also drop files on the window or paste a picture. A task can have up to 10, each up to 10 MB. Click one to look at it. If you close the window before you add the task, your text and documents are still there when you open it again. **Edit**, under **…** on a card, opens the same window for a task you already have.
+  - Koi keeps its own copy of each document, in its folder on your computer. Your own file stays where it is. An agent may read these copies without asking you, but not change them. An agent that was started before Koi 1.1.1 asks you first. Files that can hold passwords or keys, such as `.env`, are refused. A copy that no task needs any more is deleted after a week.
   - **Who does it:** each card shows who will do it. Koi suggests an agent that is resting and already knows the project, also when its last task is still in Review. It suggests a new one only when nobody is free. Click the name to choose someone else, or **Wait for** an agent that is busy. Then the task starts by itself.
   - **Start** on a card begins at once, with the agent you see there. **Start next task** at the top first asks who does it. Choose one and click **Yes, start**, or **Yes, wait** for an agent that is busy.
   - **An agent that asked you something** gets no new task until you answer it, or mark its work as done. You can still choose **Wait for** it. Then the task starts after your answer.
@@ -284,4 +287,5 @@ Start with `koi doctor`. It checks everything and shows how to fix what is missi
 - The page is only open to your own computer, and it needs the key.
 - The page can start agents in any folder inside your home, but not in hidden ones such as `.ssh`, and not in `Library` on a Mac.
 - The helper only offers files that agents made inside their own folder, and pictures or documents in Claude's own temporary folder when the agent names them in a reply. It never offers hidden files, keys or passwords.
+- Documents that you add to a task are copied into Koi's own folder on your computer. Agents that Koi starts may read them there without asking. Koi refuses files whose names say that they hold passwords or keys, such as `.env`.
 - Koi doesn't change your Claude Code settings, and never reads your Claude login. For **Rules** it opens two files only: `CLAUDE.md` in your Claude settings folder, and `CLAUDE.md` in the project you chose. To keep your own status line working, it reads the `statusLine` entry of your settings, and nothing else in there.

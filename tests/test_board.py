@@ -70,6 +70,17 @@ class Notes(unittest.TestCase):
 
 class Tasks(Desk):
     def setUp(self): super().setUp(); self.at = self.user / 'shop'; (self.at / 'docs').mkdir(parents=True); (self.at / 'docs/PLAN.md').write_text(PLAN); self.id = self.fine('open', folder='~/shop')['project']['id']; self.a = self.new('Order form'); self.b = self.new('Price list')
+    def test_documents_for_a_task(self):
+        menu, map = self.k.documents.add('Menu plan.pdf', b'%PDF'), self.k.documents.add('map.png', b'png'); t = self.fine(f'{self.id}/tasks', rev=self.board()['rev'], title='Menu', docs=[menu['id'], map['id'], menu['id']])['project']['tasks'][-1]; self.assertEqual(t['docs'], [menu, map])
+        self.do(t['id'], 'edit', title='Menu page', detail=''); self.assertEqual(len(self.task(t['id'])['docs']), 2, 'an older page doesn’t lose them'); self.do(t['id'], 'edit', title='Menu page', detail='Like this', docs=[menu['id']]); self.assertEqual(self.task(t['id'])['docs'], [menu]); self.assertEqual(self.task(self.a)['docs'], [])
+        self.assertEqual(self.dont(410, t['id'], 'edit', title='x', detail='', docs=['d-000000000000'])['gone'], ['d-000000000000']); self.dont(400, t['id'], 'edit', title='x', detail='', docs=[self.k.documents.add(f'{i}.txt', b'x')['id'] for i in range(11)])
+        said = self.p.words({**self.task(t['id'])}, str(self.at)); path = os.path.realpath(self.dir / 'documents' / menu['id'] / 'Menu plan.pdf'); self.assertIn(f'Like this\n\nRead this document first. It is a copy, only for reading:\n- {path}\n\nRead docs/PLAN.md.', said); self.assertNotIn('document', self.p.words(self.task(self.a), str(self.at)))
+        self.do(t['id'], 'start'); self.until(lambda: self.agent(t['id'])); flags = self.flags(self.agent(t['id'])); self.until(lambda: any(path in x for x in self.said(self.agent(t['id'])))); rules = json.loads(Path(flags[flags.index('--settings') + 1]).read_text())['permissions']; self.assertEqual(rules, {'allow': [f"Read(/{os.path.realpath(self.dir / 'documents')}/**)"]}, 'only reading, and only there')
+    def test_copies_that_nobody_has_go_after_a_week(self):
+        p = self.k.documents; one, two, new = (p.add(n, b'x') for n in ('one.txt', 'two.txt', 'new.txt')); t = self.fine(f'{self.id}/tasks', rev=self.board()['rev'], title='Menu', docs=[one['id']])['project']['tasks'][-1]['id']; old = time.time() - 8 * 86400
+        (p.folder / 'mine').mkdir()
+        for d in (p.folder / one['id'], p.folder / two['id'], p.folder / 'mine'): os.utime(d, (old, old))
+        p.sweep(); self.assertEqual([bool(p.path(x['id'])) for x in (one, two, new)], [True, False, True]); self.assertTrue((p.folder / 'mine').exists()); self.p.boards.forget(self.id); p.sweep(); self.assertTrue(p.path(one['id']), 'its board was only put aside')
     def board(self): return next(p for p in self.everything()['projects'] if p['id'] == self.id)
     def new(self, title, detail=''): return self.fine(f'{self.id}/tasks', rev=self.board()['rev'], title=title, detail=detail)['project']['tasks'][-1]['id']
     def task(self, t): return next(x for x in self.board()['tasks'] if x['id'] == t)

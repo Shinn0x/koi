@@ -9,7 +9,7 @@ import contextlib, fcntl, hashlib, http.client, json, os, re, shlex, shutil, sig
 from pathlib import Path
 
 VERSION_FOLDER = re.compile(r'[0-9]+(\.[0-9]+)*-[0-9a-f]{8}')
-STATE = ('copies', 'desk', 'drafts', 'folders', 'helper.log', 'hooks-copy.json', 'hooks.json', 'page.json', 'projects', 'records', 'removed.json', 'review', 'rules', 'rules-drafts.json', 'rules-reader.json', 'run', 'starts', 'tmux.conf', 'tmux.sock', 'undo', 'usage.json', 'wsl-hold')  # what Koi keeps in its state folder
+STATE = ('copies', 'desk', 'documents', 'drafts', 'folders', 'helper.log', 'hooks-copy.json', 'hooks.json', 'page.json', 'projects', 'records', 'removed.json', 'review', 'rules', 'rules-drafts.json', 'rules-reader.json', 'run', 'starts', 'tmux.conf', 'tmux.sock', 'undo', 'usage.json', 'wsl-hold')  # what Koi keeps in its state folder
 PAPERS = {'drafts': r'd-[0-9a-f]{6}\.json', 'projects': r'p-[0-9a-f]{8}\.(json|where)', 'projects/forgotten': r'p-[0-9a-f]{8}\.(json|where)', 'copies': r'[0-9a-f]{12}\.json', 'records': r'f-[0-9a-f]{10}\.json', 'starts': r'koi-[0-9a-f]{6}\.json'}  # unfinished projects, boards, half copies, reviews, and agents that just start
 STORES = re.compile(r'f-[0-9a-f]{10}(-sha256)?\.git')  # what files looked like, and backups of what was undone
 # The older Koi was a Python file at the same path. A call that began just before the first update can still
@@ -370,9 +370,11 @@ def clear(k):
         for name, shelf in shelves.items():
             for p in shelf.glob('*') if shelf.is_dir() else ():
                 if re.fullmatch(PAPERS[name] + r'(\.bak)?(\.new)?(\.broken-\d{13})?', p.name) and not p.is_dir(): tried(p.unlink, p)
+        papers = [] if (folder / 'documents').is_symlink() else [p for p in (folder / 'documents').glob('d-*') if re.fullmatch('d-[0-9a-f]{12}', p.name) and p.is_dir() and not p.is_symlink()]  # Koi's copies of documents for tasks
+        for p in papers: tried(lambda: shutil.rmtree(p), p)
         kept = [folder / name for name in ('review', 'undo') if not (folder / name).is_symlink()]
         for p in (p for d in kept if d.is_dir() for p in d.iterdir() if STORES.fullmatch(p.name) and p.is_dir() and not p.is_symlink()): tried(lambda: shutil.rmtree(p), p)
-        for d in (*(shelves[name] for name in sorted(shelves, reverse=True)), *kept, folder / 'desk', *(folder / 'rules').glob('*/'), folder / 'rules', folder / 'run', *(p for p in mine if p.is_dir()), drawer):
+        for d in (*(shelves[name] for name in sorted(shelves, reverse=True)), *kept, folder / 'desk', *([] if (folder / 'documents').is_symlink() else [folder / 'documents']), *(folder / 'rules').glob('*/'), folder / 'rules', folder / 'run', *(p for p in mine if p.is_dir()), drawer):
             with contextlib.suppress(OSError): d.rmdir()
     else:
         for p in list(folder.iterdir()) if folder.is_dir() else (): tried(lambda: away(folder, p.name), p)

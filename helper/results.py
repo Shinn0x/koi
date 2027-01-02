@@ -31,9 +31,65 @@ def test_part(command):
     return all[at][1], at == len(all) - 1 and all[at][0] not in ('|', '||', '&')
 
 
-def is_test(args):
-    """Whether this command runs tests, by the command itself or by what Claude wrote about it: “Run all page tests”."""
-    return bool(test_part(str(args.get('command') or '')) or re.match(r'(re-?)?run(s|ning)?\b[^.,;]*\btests?\b', str(args.get('description') or ''), re.I))
+# ---- only for the status “Testing”: where tests run right now. A result is never read from these, they are wider than test_part
+HEREDOC = re.compile(r'<<-?\s*([\'"]?)(\w+)\1([^\n]*)\n(?:.*?\n)??[ \t]*\2(?=\n|$)', re.S)
+MORE = (r'(?:npm|pnpm|yarn|bun)(?: run)?(?: -\S+(?: [^-\s]\S*)?)* test\b', r'python[\d.]*(?: -[WX] \S+| -\w+)* (?:-m (?:pytest|unittest)\b|(?:\S*/)?manage\.py test\b)', r'(?:(?:sh|bash|python[\d.]*) )?(?:\S*/)?(?:tests?/[\w.-]+|(?:run[-_])?tests?(?:[-_]\w+)?)\.(?:sh|py)(?=[\s)}]|$)')
+RUNNER = re.compile('(?:' + '|'.join((*TESTS, *MORE)) + ')')
+NO_RUN = re.compile(r'\s(?:--collect-only|--co|--list|--listTests|--help|--version|-h|-x test|-DskipTests\S*|-Dmaven\.test\.skip\S*)(?=\s|$)|\btest:(?:server|serve|dev|build)\b')
+STARTS = {'do', 'then', 'else', 'time', '!', '(', '{', 'nohup', 'exec', 'command', 'npx', 'sudo'}  # they start the command after them
+TAKES = {'timeout': ({'-k', '-s', '--signal', '--kill-after'}, 1), 'nice': ({'-n'}, 0), 'env': ({'-u', '-C', '-S'}, 0), 'taskset': (set(), 1), 'xvfb-run': ({'-s', '-n'}, 0), 'stdbuf': (set(), 0)}  # the options with a value, and how many words come before the command
+READS = {'grep', 'egrep', 'rg', 'cat', 'ls', 'find', 'sed', 'awk', 'echo', 'which', 'head', 'tail', 'man', 'less', 'chmod', 'cp', 'mv', 'rm', 'touch', 'wc', 'diff', 'git', 'code'}
+CI_WATCH = re.compile(r'gh (?:run watch\b|pr checks\b.*\s--watch\b)')
+CI_ASK = re.compile(r'\bgh (?:run (?:view|list|ls)|pr (?:checks|view|status)|api \S*(?:actions|check-runs|check-suites|status)\b)')
+TEST_RUN = re.compile(r'(?:^|, |\bthen |\band )(?:re-?)?(?:run|repeat|execut)(?:e|s|ning|ing)?\b[^.,;]*(?:(?<!without )\btests?\b(?! (?:server|site|page|data|database|environment)\b)|\bfull suite\b)', re.I)
+TEST_WAIT = re.compile(r'(?:wait|watch|follow|monitor|poll)(?:s|ing)?\b[^.,;]*\b(?:tests?(?! (?:server|site|page|data|database|environment|account|user)\b)|test suite|suite|CI|checks|workflows?|GitHub Actions)\b', re.I)
+DEPLOY = re.compile(r'\b(?:deploy|destroy|publish|upload)', re.I); SAYS_TEST = re.compile(r'\b(?:tests?|CI|checks|suite)\b', re.I)  # GitHub also runs things that are no tests
+CI_WORD = re.compile(r'(?<!way )(?<!like )\b(?:github|CI|checks|workflows?)\b', re.I)  # “the way GitHub does” runs here
+
+
+def program(part):
+    """What a part of a command line really starts, without what only stands before it: FOO=1 timeout 60 x/limit env CI=1 npm test → npm test."""
+    words, i = part.split(), 0
+    while i < len(words):
+        w = words[i].lstrip('({') or '('; base = w.rsplit('/', 1)[-1]
+        if re.match(r'\w+=', w):  # a setting, also when its value has spaces
+            q = w.split('=', 1)[1][:1]; i += 1
+            if q in ('"', "'") and w.count(q) % 2:
+                while i < len(words) and q not in words[i]: i += 1
+                i += 1
+        elif w in STARTS or re.fullmatch(r'\w+\(\)\{?', words[i]): i += 1
+        elif w in TAKES:
+            options, skip = TAKES[w]; i += 1
+            while i < len(words) and words[i].startswith('-'): i += 2 if words[i] in options else 1
+            i += skip
+        elif w in ('uv', 'poetry', 'pipenv', 'bundle', 'pnpm') and words[i + 1:i + 2] in (['run'], ['exec']) and w + words[i + 1] != 'pnpmrun': i += 2
+        elif w in ('docker', 'podman', 'docker-compose') and 'exec' in words[i + 1:i + 3]:
+            i = words.index('exec', i) + 1
+            while i < len(words) and words[i].startswith('-'): i += 2 if words[i] in ('-e', '-u', '-w', '--env', '--user', '--workdir') else 1
+            i += 1
+        else:
+            said = ' '.join([w, *words[i + 1:i + 40]])[:600]; short = ' '.join([base, *words[i + 1:i + 40]])[:600]
+            if RUNNER.match(said): return said
+            if '/' in w and RUNNER.match(short): return short  # .venv/bin/pytest
+            if (w.startswith(('$', '"$')) or '/' in w) and base not in READS and i + 1 < len(words) and not words[i + 1].startswith('-'): i += 1; continue  # a program of its own that starts another one
+            return said
+    return ''
+
+
+def trying(args, deep=True):
+    """Where tests run while this command does: 'github', 'here', or None when it is about something else. By the command itself, or by what Claude wrote about it: “Run all page tests”, “Wait for GitHub's tests”."""
+    command, about = re.sub(r'\n\s+', '\n', HEREDOC.sub(r'\3', str(args.get('command') or '').replace('\\\n', ' '))), str(args.get('description') or ''); cut = parts(command); pieces = [p for _, p in cut] if cut is not None else re.split(r'[;&|\n]+', command)
+    here, loops = False, []; github = None if DEPLOY.search(about) and not SAYS_TEST.search(about) else 'github'
+    for p in pieces:
+        if re.match(r'(?:(?:do|then|else|[({!])\s*)*(?:for|while|until)\b', p): loops.append([False, False])
+        for l in loops[-8:]: l[0] |= bool(CI_ASK.search(p)); l[1] |= bool(re.search(r'\bsleep\s+[\d$"]', p))
+        if re.match(r'done\b', p) and loops and all(loops.pop()): return github  # it asks GitHub again and again
+        start = program(p)
+        if CI_WATCH.match(start): return github
+        if inner := deep and re.match(r'(?:ba|z)?sh -\w*c ([\'"])(.*)\1', start): return trying({'command': inner[2], 'description': about}, False)
+        here = here or bool(RUNNER.match(start) and not NO_RUN.search(start))
+    if here: return 'here'
+    return None if not (TEST_WAIT.match(about) or TEST_RUN.search(about)) else 'github' if CI_WORD.search(about) else 'here'
 
 
 def add(pairs): pairs = list(pairs); return sum(int(a) for a in pairs) if pairs else None

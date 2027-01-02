@@ -4,7 +4,7 @@ import sys
 if __name__ == '__main__' and sys.argv[1:] == ['statusline']: import usage; sys.exit(usage.run())  # before everything heavy: it runs after every answer of every agent
 import hashlib, http.client, http.server, itertools, json, os, queue, re, secrets, select, shlex, shutil, signal, socket, socketserver, stat, subprocess, threading, time, types, urllib.parse
 from pathlib import Path
-import account, alerts, asks, complete, copies, earlier, finishing, lesson, limit, message, models, old, project, restart, results, reviewing, rules, system, talk, terminal, usage, writer
+import account, alerts, asks, complete, copies, documents, earlier, finishing, lesson, limit, message, models, old, project, restart, results, reviewing, rules, system, talk, terminal, usage, writer
 from refused import Refused
 
 VERSION = '1.1.1'
@@ -251,12 +251,11 @@ class Story:
             self.done, self.broke = row['message'].get('stop_reason') == 'end_turn', row.get('isApiErrorMessage') is True
 
     def tries(self, block, row):
-        if block.get('name') == 'Bash' and isinstance(block.get('input'), dict) and results.is_test(block['input']): self.tests[block.get('id')] = int((message.when(row) or time.time()) * 1000)
+        if block.get('name') == 'Bash' and isinstance(block.get('input'), dict) and (where := results.trying(block['input'])): self.tests[block.get('id')] = int((message.when(row) or time.time()) * 1000), where
 
     def testing(self, status):
-        """Since when it runs tests, or None: in front while it works, or behind it while it waits for them."""
-        live = self.tests.values() if status == 'busy' else [t for id, t in self.behind.items() if id not in self.ended and id not in self.stopped] if status == 'shell' else ()
-        return min(live, default=None)
+        """The tests that run now, each as (since when, 'here' or 'github'): in front while it works, or behind it while it waits for them."""
+        return list(self.tests.values() if status == 'busy' else [t for id, t in self.behind.items() if id not in self.ended and id not in self.stopped] if status == 'shell' else ())
 
     def latest(self, fallback=''):
         """The newest step since the last request, or the request itself."""
@@ -357,10 +356,16 @@ class Session:
         """Removed from the page, until it gets new work."""
         return sub['state'] == 'rest' and sub['id'] in self.removed and self.removed[sub['id']] == self.began(sub['id'])
 
+    def trials(self, status):
+        """Since when tests run, and where: here, on github, or both. The tests of its sub-agents count too, unless it does something else itself."""
+        waits = status != 'busy' or self.story.open and all(name in ('Agent', 'Task') for name, _ in self.story.open.values())
+        now = self.story.testing(status) + [t for s in self.subs.values() if waits and s.story.tests and (v := s.view(s.id in self.story.stopped, self.story.ended.get(s.id, (None, '')))) and v['state'] == 'work' for t in s.story.testing('busy')]; where = {w for _, w in now}
+        return {'testing': min((t for t, _ in now), default=None), 'testingOn': 'both' if len(where) > 1 else next(iter(where), None)}
+
     def agent(self):
         for f in self.shelf.arrived(): self.story.file(f)
         i = self.info; folder = str(i.get('cwd') or ''); step = max((s.at for s in (self.story, *(s.story for s in self.subs.values())) if s.at), default=None); subs = [{**v, **self.story.words(s.story.first)} for s in self.subs.values() if (v := s.view(s.id in self.story.stopped, self.story.ended.get(s.id, (None, '')))) and not self.is_hidden(v)]
-        return {'id': self.id, 'name': i.get('name') or os.path.basename(folder) or 'Agent', 'folder': folder, 'state': STATES.get(i.get('status')) or ('work' if self.story.log and not self.story.done else 'rest'), 'background': i.get('status') == 'shell', 'testing': self.story.testing(i.get('status')), 'since': int(i.get('statusUpdatedAt') or i.get('startedAt') or 0), 'step': step and int(step * 1000),
+        return {'id': self.id, 'name': i.get('name') or os.path.basename(folder) or 'Agent', 'folder': folder, 'state': STATES.get(i.get('status')) or ('work' if self.story.log and not self.story.done else 'rest'), 'background': i.get('status') == 'shell', **self.trials(i.get('status')), 'since': int(i.get('statusUpdatedAt') or i.get('startedAt') or 0), 'step': step and int(step * 1000),
                 'doing': self.story.latest(), 'asked': self.asked or None, 'kind': None, 'done': False, 'steps': len(self.story.seen), 'files': self.shelf.view(), 'subs': sorted(subs, key=sub_order)[:SUBS], 'log': self.story.log, 'before': self.tail and self.story.before(self.tail)}
 
 
@@ -486,7 +491,7 @@ class Koi(asks.Asks, talk.Talk, limit.Sleep, old.Old, complete.Complete, account
     def __init__(self, home, folder, claude=('claude',)):
         self.home, self.folder, self.claude, self.user = Path(home), Path(folder), list(claude), Path.home().resolve(); self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.system = system.here(); self.tmux, self.sessions, self.asks, self.over, self.known, self.tells, self.lock = Tmux(self.folder, self.system), {}, {}, {}, {}, set(), threading.RLock()
-        self.rules, self.restarts = rules.Rules(self, Refused), restart.Restarts(self, Refused, scan, lambda pid: not self.system.gone(pid)); self.projects, self.writer = project.Projects(self), writer.Writer(self); self.reviews, self.starts = reviewing.Reviewing(self), copies.Starts(self); self.finishing = finishing.Finishing(self); self.usage = usage.Usage(self.folder); self.models_of = models.Models(self)
+        self.rules, self.restarts = rules.Rules(self, Refused), restart.Restarts(self, Refused, scan, lambda pid: not self.system.gone(pid)); self.documents = documents.Documents(self.folder / 'documents', self.folder / 'projects'); self.projects, self.writer = project.Projects(self), writer.Writer(self); self.reviews, self.starts = reviewing.Reviewing(self), copies.Starts(self); self.finishing = finishing.Finishing(self); self.usage = usage.Usage(self.folder); self.models_of = models.Models(self)
         try: self.removed = {str(k): v for k, v in json.loads((self.folder / 'removed.json').read_text()).items()}
         except (OSError, ValueError, AttributeError): self.removed = {}
         self.set_table(); self.set_shelf(); self.set_names(); self.set_door()
@@ -694,7 +699,7 @@ class Koi(asks.Asks, talk.Talk, limit.Sleep, old.Old, complete.Complete, account
     def hooks(self, folder=None, copy=False):
         """Settings for koi agents only. Your own Claude settings stay as they are. copy: a copy of the project starts from your own last commit, not from the one on GitHub."""
         line = usage.setting(shlex.quote(command()), usage.own_line(self.home, folder)); more = hashlib.sha256(json.dumps(line).encode()).hexdigest()[:8] if len(line) > 2 else ''
-        p = self.folder / f"hooks{'-copy' if copy else ''}{more and '-' + more}.json"; p.write_text(json.dumps({**({'worktree': {'baseRef': 'head'}} if copy else {}), 'statusLine': line, 'hooks': {**alerts.hooks(command(), self.version()), 'PermissionRequest': [{'hooks': [{'type': 'command', 'command': f'{shlex.quote(command())} hook', 'timeout': 3600}]}], 'Stop': [{'hooks': [{'type': 'command', 'command': f'{shlex.quote(command())} hook', 'timeout': 5, 'async': True}]}]}})); return str(p)
+        p = self.folder / f"hooks{'-copy' if copy else ''}{more and '-' + more}.json"; p.write_text(json.dumps({**({'worktree': {'baseRef': 'head'}} if copy else {}), 'permissions': {'allow': [self.documents.rule()]}, 'statusLine': line, 'hooks': {**alerts.hooks(command(), self.version()), 'PermissionRequest': [{'hooks': [{'type': 'command', 'command': f'{shlex.quote(command())} hook', 'timeout': 3600}]}], 'Stop': [{'hooks': [{'type': 'command', 'command': f'{shlex.quote(command())} hook', 'timeout': 5, 'async': True}]}]}})); return str(p)
 
     def can_copy(self, folder): return bool((not (v := self.version()) or v >= copies.LEAST) and copies.ready(os.path.realpath(folder)))
 
@@ -809,10 +814,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if len(path) == 4 and path[0] == 'agents' and path[2] == 'pictures':
             data, kind = koi.shown(path[1], path[3]); self.send_response(200); self.send_header('Content-Type', f"image/{'jpeg' if kind == 'jpg' else kind}"); self.send_header('Content-Length', str(len(data))); self.send_header('X-Content-Type-Options', 'nosniff'); self.end_headers(); return self.wfile.write(data)
         if len(path) == 3 and path[0] == 'agents' and path[2] == 'earlier': ask = dict(urllib.parse.parse_qsl(self.path.partition('?')[2])); return self.reply(200, koi.earlier(path[1], int(ask['at']) if re.fullmatch('[0-9]{1,15}', ask.get('at', '')) else None, ask.get('sub')))
-        if len(path) == 4 and path[0] == 'agents' and path[2] == 'files':
-            s = koi.session(path[1])
-            if not s: raise Refused(404, 'That file isn’t in this agent’s list.')
-            real, kind = open_file(s, path[3])
+        mine = len(path) == 3 and path[:2] == ['projects', 'docs']  # a document that you gave to a task
+        if mine or len(path) == 4 and path[0] == 'agents' and path[2] == 'files':
+            if mine:
+                if not (real := koi.documents.path(path[2])): raise Refused(410, 'That document isn’t there any more.')
+                kind = KINDS.get(real.suffix[1:].lower(), 'file')
+            elif s := koi.session(path[1]): real, kind = open_file(s, path[3])
+            else: raise Refused(404, 'That file isn’t in this agent’s list.')
             with open(real, 'rb') as f:
                 self.send_response(200); self.send_header('X-Koi-Kind', kind); self.send_header('Content-Length', str(os.fstat(f.fileno()).st_size)); self.send_header('Content-Disposition', f"attachment; filename*=UTF-8''{urllib.parse.quote(real.name)}"); self.end_headers(); shutil.copyfileobj(f, self.wfile)
             return
@@ -846,6 +854,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def post(self):
         koi, path = self.server.koi, self.path.strip('/').split('/'); size = int(self.headers.get('Content-Length') or 0)
         if size <= talk.PICTURE and len(path) == 3 and path[0] == 'agents' and path[2] == 'pictures': return self.reply(201, koi.add_picture(path[1], self.rfile.read(size)))
+        if self.path.partition('?')[0] == '/projects/docs' and size <= documents.LARGEST: name = urllib.parse.parse_qs(self.path.partition('?')[2]).get('name', [''])[0]; d = koi.documents.add(name, self.rfile.read(size)); return self.reply(201, {**d, 'kind': KINDS.get(d['name'].rpartition('.')[2].lower(), 'file')})
         if size > 200000: self.close_connection = True; self.rfile.read(size); raise Refused(413, 'That message is too long.')
         try: body = json.loads(self.rfile.read(size) or b'{}')
         except ValueError: body = None
@@ -1008,6 +1017,7 @@ koi update          get the newest Koi (agents keep running)
 koi uninstall       remove Koi from this computer
 '''
 STATE_WORDS = {'work': 'working', 'need': 'needs you', 'rest': 'resting', 'unknown': 'starting'}
+def state_words(a): return {'here': 'testing', 'github': 'testing on GitHub', 'both': 'testing, also on GitHub'}[a['testingOn']] if a['state'] != 'need' and a.get('testing') else STATE_WORDS[a['state']]
 
 
 class SocketConnection(http.client.HTTPConnection):
@@ -1153,7 +1163,7 @@ def main(args):
             case []: name = begin(koi, os.getcwd()); return attach(koi, name)
             case ['attach', name]: return attach(koi, name)
             case ['ls']:
-                for a in koi.agents(): print(f"{a['id']:<22} {STATE_WORDS[a['state']]:<10} {a['name']}  {a['folder']}{'' if a['managed'] else '  (view only)'}")
+                for a in koi.agents(): print(f"{a['id']:<22} {state_words(a):<10} {a['name']}  {a['folder']}{'' if a['managed'] else '  (view only)'}")
             case ['allow', *where] if len(where) < 2: print('Koi can now start agents in', koi.allow(where[0] if where else os.getcwd()))
             case ['up'] | ['up', '--docker' | '--no-docker']: return up(koi, *args[1:])
             case ['down']: return down(koi)

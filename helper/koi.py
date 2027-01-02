@@ -773,7 +773,8 @@ class Feed:
 
     def tick(self):
         with self.lock:
-            if self.pages or self.alerts.on or self.koi.projects.waiting() or self.koi.starts.all: self.look(); self.koi.projects.go_on()  # tasks move on without a page too
+            with self.koi.lock: busy = self.koi.projects.waiting() or self.koi.starts.all
+            if self.pages or self.alerts.on or busy: self.look(); self.koi.projects.go_on()  # tasks move on without a page too
 
     def watch(self):
         while True:

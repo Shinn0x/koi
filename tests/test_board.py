@@ -1,4 +1,4 @@
-import json, os, sys, tempfile, time, unittest
+import json, os, sys, tempfile, threading, time, unittest
 from pathlib import Path
 from unittest import mock
 sys.path.insert(0, str(Path(__file__).parent.parent / 'helper'))
@@ -11,6 +11,12 @@ class Files(unittest.TestCase):
     def setUp(self): t = tempfile.TemporaryDirectory(); self.addCleanup(t.cleanup); self.at = Path(t.name) / 'projects'; self.fresh()
     def fresh(self): self.b = board.Boards(self.at, lambda id: {'id': id}); return self.b
     def make(self, n=2): return self.b.add('Shop', '/tmp/shop', 'website', [{'title': f'Task {i}', 'detail': 'x'} for i in range(n)])
+    def test_nobody_sees_half_of_the_boards(self):
+        """Two requests right after the start: the second one waits until every board is read."""
+        ids = {self.b.add(n, f'/tmp/{n}') for n in ('one', 'two', 'three')}; b = self.fresh(); load, began = board.load, threading.Event()
+        def slow(*a): began.set(); time.sleep(.1); return load(*a)
+        with mock.patch.object(board, 'load', slow):
+            first = threading.Thread(target=b.all); first.start(); began.wait(5); self.assertEqual(set(b.all()), ids); first.join()
     def titles(self, id): return [t['title'] for t in self.fresh().get(id)[0]['tasks']]
     def rename(self, id, title, rev=board.ANY): self.b.change(id, rev, lambda d: d['tasks'][0].update(title=title))
     def refused(self, status, call, *a):
@@ -266,6 +272,11 @@ class Tasks(Desk):
     def test_rebuild_reads_the_plan(self):
         self.assertIn('leaves it', self.no(409, f'{self.id}/rebuild')['error']); f = self.dir / 'projects' / f'{self.id}.json'; f.write_text('x'); f.with_name(f.name + '.bak').write_text('x'); self.helper(); p = self.board(); self.assertEqual((p['trouble']['why'], p['tasks'], p['name'], p['plan']), ('broken', [], 'shop', True)); self.no(409, f'{self.id}/tasks', rev=0, title='x')
         p = self.fine(f'{self.id}/rebuild')['project']; self.assertEqual((p['trouble'], [(t['title'], t['col']) for t in p['tasks']]), (None, [('Home page', 'todo'), ('Photo gallery', 'todo')])); self.assertEqual((self.at / 'docs/PLAN.md').read_text(), PLAN)
+    def test_the_page_opens_while_koi_still_reads(self):
+        """Koi's own look at the boards begins first, and a page asks in the middle of it."""
+        load = board.load; began = threading.Event()
+        def slow(*x): began.set(); time.sleep(.4); return load(*x)
+        with mock.patch.object(board, 'load', slow): self.helper(); self.assertTrue(began.wait(9)); self.assertEqual(self.board()['name'], 'shop')
     def test_an_earlier_save(self): f = self.dir / 'projects' / f'{self.id}.json'; f.write_text('x'); self.helper(); p = self.board(); self.assertEqual((p['trouble']['why'], len(p['tasks'])), ('earlier', 1)); self.new('More'); self.helper(); self.assertEqual(self.board()['trouble']['why'], 'earlier'); self.assertIsNone(self.fine(f'{self.id}/seen')['project']['trouble'])
 
     def test_opening_a_folder_changes_nothing_in_it(self):

@@ -129,6 +129,10 @@ class Planning(Desk):
         d = self.plan(); n = self.fine('plan', idea='Another', replace=d['id'])['draft']; self.assertEqual([x['id'] for x in self.everything()['drafts']], [n['id']]); self.assertIsNone(self.get(d['agent'])); self.no(404, f"drafts/{d['id']}/stop")
         with mock.patch.object(self.k, 'claude', ['nothing-here']): self.no(500, 'plan', idea='x', replace=n['id'])
         self.assertIsNotNone(self.draft(n['id']))
+    def test_nobody_sees_half_of_the_unfinished_projects(self):
+        d = self.plan()['id']; self.helper(); new = project.Drafts(self.k); load, began = project.board.load, threading.Event()
+        def slow(*x): began.set(); time.sleep(.2); return load(*x)
+        with mock.patch.object(project.board, 'load', slow): first = threading.Thread(target=new.all); first.start(); self.assertTrue(began.wait(9)); self.assertEqual(list(new.all()), [d]); first.join()
     def test_throwing_one_away(self): d = self.plan(); self.fine(f"drafts/{d['id']}/drop"); self.assertEqual(self.everything()['drafts'], []); self.assertEqual(list((self.dir / 'drafts').iterdir()), []); self.assertIsNone(self.get(d['agent']))
     def test_the_trust_question_is_left_alone(self):
         (self.h.home / 'ask-trust').touch(); d = self.plan('Photos', 'asking'); a = self.get(d['agent']); self.assertEqual(a['ask']['kind'], 'trust'); time.sleep(.4); self.assertEqual(next(self.h.home.glob('keys-*')).read_bytes(), b''); self.call('POST', f"/agents/{d['agent']}/answer", {'ask': a['ask']['id'], 'yes': True}); self.until(lambda: self.draft(d['id'])['state'] == 'planned', 9)

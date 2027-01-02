@@ -65,12 +65,15 @@ def a_task(title, detail='', col='todo', docs=()):
 class Boards:
     """Every board, read once and then kept in memory. where is a small file beside each one, so a damaged board still knows its name and folder."""
     ID = re.compile(r'p-[0-9a-f]{8}')
-    def __init__(self, folder, view): self.folder, self.view, self.found = folder, view, None
+    def __init__(self, folder, view): self.folder, self.view, self.found, self.ready, self.reading = folder, view, None, False, threading.Lock()
 
     def all(self):
-        if self.found is None:
+        if self.ready: return self.found
+        with self.reading:  # whoever comes meanwhile waits, and never gets half of them
+            if self.ready: return self.found
             self.found = {}
             for id in sorted({p.name[:10] for p in self.folder.glob('p-*') if self.ID.fullmatch(p.name[:10]) and p.name[10:] in ('.json', '.json.bak', '.where')} if self.folder.is_dir() else ()): self.read(id)
+            self.ready = True
         return self.found
 
     def file(self, id, end='.json'): return self.folder / f'{id}{end}'
@@ -103,7 +106,7 @@ class Boards:
 
     def at(self, folder):
         """The board of a folder, or None."""
-        real = os.path.realpath(folder); return next((id for id, (d, _) in self.all().items() if d['folder'] and os.path.realpath(d['folder']) == real), None)
+        real = os.path.realpath(folder); return next((id for id, (d, _) in list(self.all().items()) if d['folder'] and os.path.realpath(d['folder']) == real), None)
 
     def add(self, name, folder, kind=None, tasks=(), id=None):
         d = {'id': id or f'p-{secrets.token_hex(4)}', 'rev': 1, 'name': name, 'kind': kind, 'folder': str(folder), 'github': None, 'tasks': [a_task(t['title'][:TITLE], t['detail'][:DETAIL]) for t in tasks], 'at': now()}

@@ -1,5 +1,5 @@
 """Starting a project: an agent plans it, you approve the plan, and Koi makes the folder. Also folders you already have, and copies from an address."""
-import contextlib, hashlib, json, os, re, secrets, shutil, time, unicodedata, uuid
+import contextlib, hashlib, json, os, re, secrets, shutil, threading, time, unicodedata, uuid
 from pathlib import Path
 import asks, board, github, repo
 from board import ANY, now
@@ -119,16 +119,19 @@ class Numbers:
 class Drafts:
     """Projects that aren't made yet. Koi's lock is held for everything here, except while Koi types into an agent or makes the project."""
     ID = re.compile(r'd-[0-9a-f]{6}')
-    def __init__(self, koi): self.koi, self.folder, self.desk, self.found, self.trouble, self.making, self.over, self.told, self.early = koi, koi.folder / 'drafts', koi.folder / 'desk', None, [], {}, {}, {}, {}; self.numbers = Numbers()
+    def __init__(self, koi): self.koi, self.folder, self.desk, self.found, self.trouble, self.making, self.over, self.told, self.early = koi, koi.folder / 'drafts', koi.folder / 'desk', None, [], {}, {}, {}, {}; self.numbers = Numbers(); self.ready, self.reading = False, threading.Lock()
 
     # ---- the files
     def all(self):
-        if self.found is None:
-            self.found = {}; good = lambda d: all(isinstance(d.get(k), str) for k in ('id', 'idea', 'sid')) and d.get('state') in ('asking', 'planned', 'approved') and (d.get('plan') is None or isinstance(d['plan'], str))
+        if self.ready: return self.found
+        with self.reading:  # whoever comes meanwhile waits, and never gets half of them
+            if self.ready: return self.found
+            self.found, self.trouble = {}, []; good = lambda d: all(isinstance(d.get(k), str) for k in ('id', 'idea', 'sid')) and d.get('state') in ('asking', 'planned', 'approved') and (d.get('plan') is None or isinstance(d['plan'], str))
             for p in sorted({self.folder / f'{p.name[:8]}.json' for p in self.folder.glob('d-*') if p.name[8:] in ('.json', '.json.bak') and self.ID.fullmatch(p.name[:8])}):
                 d, trouble = board.load(p, good)
                 if d and trouble != 'newer': self.found[p.stem] = {'kind': None, 'model': None, 'ask': True, 'agent': None, 'plan': None, 'waits': False, 'at': 0, **d, 'id': p.stem}
                 else: self.trouble.append('Koi couldn’t open an unfinished project. A newer Koi saved it.' if trouble == 'newer' else f"Koi couldn’t open an unfinished project. Its file is kept as {next((q.name for q in sorted(self.folder.glob(f'{p.name}*.broken-*'), reverse=True)), p.name)}.")
+            self.ready = True
         return self.found
 
     def get(self, id):

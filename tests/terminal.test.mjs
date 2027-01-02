@@ -28,8 +28,8 @@ part('says how it is', [agent(1, { name: 'Shop', subs: [sub('k0')] }), agent(2, 
   const n = t.terms.length; await t.ev('app.select(app.agents[1])'); await t.click('#tTerm'); await t.is('not from Koi', `/started outside Koi/.test(${text('#termActs')}) && ${hidden('#term')}`); await sleep(200); assert.equal(t.terms.length, n); await t.ev(`app.select(app.agents[0],app.agents[0].subs[0])`); assert.ok(await t.ev(`${hidden('.tabs')} && ${hidden('#pTerm')} && ${seen('#pChat')}`));
 });
 part('away and back before it was open', [agent(1, { name: 'Shop' })], async t => {
-  await t.term(); await t.click('#tChat'); await t.ev(`(()=>{let n=0;document.fonts.load=()=>new Promise(r=>setTimeout(r,n++?0:700))})()`); // the next opening is ready after the one that follows it
-  await t.click('#tTerm'); await sleep(60); await t.click('#tChat'); await t.term(); await sleep(900); assert.ok(await t.ev(`/ready/.test(${q('.xterm-rows')}?.textContent)`), 'the screen is still there'); assert.equal(t.terms.length, 2, 'none was opened for nothing');
+  await t.term(); await t.click('#tChat'); await t.ev(`(()=>{window.asked=0;document.fonts.load=()=>new Promise(r=>setTimeout(r,asked++?0:700))})()`); // the next opening is ready after the one that follows it
+  await t.ev(`new Promise(r=>{${q('#tTerm')}.click();const away=()=>asked?r(${q('#tChat')}.click()):setTimeout(away,5);away()})`); /* inside the page, so that a slow computer leaves in time too */ await t.term(); await sleep(900); assert.ok(await t.ev(`/ready/.test(${q('.xterm-rows')}?.textContent)`), 'the screen is still there'); assert.equal(t.terms.length, 2, 'none was opened for nothing');
 });
 part('its tab stays with one agent until you remove it', [agent(1, { name: 'Shop' }), agent(2, { name: 'Blog' })], async t => {
   const pick = i => t.ev(`app.select(app.agents[${i}])`), label = want => t.is(want, `${text('#showTerm')}===${JSON.stringify(want)}`), menu = async () => { await t.click('#more'); await t.click('#showTerm'); };

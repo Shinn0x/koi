@@ -31,6 +31,9 @@ class Doctor(unittest.TestCase):
     def test_all_is_well(self):
         code, out = self.run_it(); self.assertEqual(code, 0, out); self.assertNotIn('missing', out)
         for w in ('Fedora 45', 'Python 3', 'tmux 3.8', 'Claude Code 2.1.358', 'signed in', 'helper', f'localhost:{self.port}', 'Docker'): self.assertIn(w, out)
+    def test_an_old_git_is_named(self):
+        for v, fine in (('2.34.1', False), ('2.37.9', False), ('2.38.0', True), ('2.50.1 (Apple Git-155)', True), ('3.0', True)):
+            with self.subTest(v): self.stub('git', f'echo "git version {v}"'); code, out = self.run_it(); self.assertEqual(code, 0); (self.assertRegex if fine else self.assertNotRegex)(out, r'(?m)^ok .*Git version'); (self.assertNotIn if fine else self.assertIn)('needs Git 2.38', out)
     def test_git_is_only_a_note(self):
         code, out = self.run_it(); self.assertEqual(code, 0); self.assertRegex(out, r'(?m)^note .*Git isn’t installed'); self.assertRegex(out, r'(?m)^note .*gh, isn’t'); self.stub('git', 'echo "git version 2.56.1"'); self.stub('gh', 'exit 0'); code, out = self.run_it(); self.assertIn('Git version 2.56.1', out); self.assertNotIn('gh', out.replace('GitHub', ''))
     def test_no_tmux(self): (self.bin / 'tmux').unlink(); self.one_missing('tmux')

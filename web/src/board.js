@@ -142,7 +142,7 @@ export function board({ removeAll, removeProject, call, toast, store, agents, se
 
   /* nothing new to see: the page stays as it is, so a click on it never gets lost */
   function draw() {
-    if (!open || held || dragging) return; const next = el('div'); next.append(...parts()); if (next.innerHTML === drawn) return fill(); drawn = next.innerHTML; const on = document.activeElement, had = root.contains(on) ? same(on) : null, tops = [...root.querySelectorAll('.col')].map(c => c.scrollTop), along = root.querySelector('.projTabs')?.scrollLeft; root.replaceChildren(...next.childNodes); root.querySelector('.slot')?.replaceWith(adder); root.toggleAttribute('aria-busy', !store.projects && !store.trouble);
+    if (!open || held || dragging || pressed) return; const next = el('div'); next.append(...parts()); if (next.innerHTML === drawn) return fill(); drawn = next.innerHTML; const on = document.activeElement, had = root.contains(on) ? same(on) : null, tops = [...root.querySelectorAll('.col')].map(c => c.scrollTop), along = root.querySelector('.projTabs')?.scrollLeft; root.replaceChildren(...next.childNodes); root.querySelector('.slot')?.replaceWith(adder); root.toggleAttribute('aria-busy', !store.projects && !store.trouble);
     fill(); glow(glowing && { sid:glowing }); [...root.querySelectorAll('.col')].forEach((c, i) => { c.scrollTop = tops[i] ?? 0; }); const bar = root.querySelector('.projTabs'); if (bar) { bar.scrollLeft = along ?? 0; if (shown !== at) { shown = at; const b = bar.querySelector('[aria-pressed=true]'); if (b) bar.scrollLeft = b.offsetLeft - bar.offsetLeft - 40; } }
     if (had !== null && !root.contains(document.activeElement)) { const l = [...root.querySelectorAll('button')], id = had.split('|')[0]; (l.find(b => same(b) === had) || (id && l.find(b => b.closest('.task')?.dataset.id === id)) || l.find(b => !b.classList.contains('grab')))?.focus({ preventScroll:true }); } }
   let shown = null, dragging = false;
@@ -150,9 +150,11 @@ export function board({ removeAll, removeProject, call, toast, store, agents, se
   /* ---- how high the sheet is: half over the islands, or whole. On a phone there is no room for both */
   const tight = () => innerWidth <= 704 || innerHeight < 600, whole = () => tight() || session('koi.sheet') === 'whole';
   function size(x) { if (x !== undefined) session('koi.sheet', x ? 'whole' : ''); root.style.height = ''; root.classList.toggle('whole', whole()); document.body.classList.toggle('sheetWhole', open && whole()); moved(); }
+  /* While you hold the handle nothing is drawn again, or a changed task would take it out of your hand. What came meanwhile shows when you let go, after the click */
+  let pressed = false; for (const over of ['pointerup', 'pointercancel']) addEventListener(over, () => { if (pressed) { pressed = false; setTimeout(draw); } }, true);
   function handle() {
     const b = but('', () => { if (!slid) { size(!whole()); draw(); } slid = false; }, 'grab'); let slid = false, from = 0; b.setAttribute('aria-label', whole() ? 'Make it smaller' : 'Make it bigger'); b.dataset.tip = b.getAttribute('aria-label');
-    b.onpointerdown = e => { if (e.button) return; b.setPointerCapture(e.pointerId); from = e.clientY; slid = false; };
+    b.onpointerdown = e => { if (e.button) return; b.setPointerCapture(e.pointerId); from = e.clientY; slid = false; pressed = true; };
     b.onpointermove = e => { if (!b.hasPointerCapture(e.pointerId) || !slid && Math.abs(e.clientY - from) < 5) return; slid = dragging = true; root.classList.remove('whole'); root.style.height = `${Math.max(120, root.getBoundingClientRect().bottom - Math.max(84, e.clientY - 12))}px`; };
     b.onpointerup = b.onpointercancel = e => { if (!dragging) return; dragging = false; const y = e.clientY/innerHeight; drawn = ''; if (e.type === 'pointerup' && y > .76) { root.style.height = ''; return islands(); } size(y < .32); draw(); };
     return b; }

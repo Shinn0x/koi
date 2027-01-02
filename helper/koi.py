@@ -7,7 +7,7 @@ from pathlib import Path
 import account, alerts, asks, complete, copies, documents, earlier, finishing, lesson, limit, message, models, old, project, restart, results, reviewing, rules, system, talk, terminal, usage, writer
 from refused import Refused
 
-VERSION = '1.1.1'
+VERSION = '1.1.2'
 
 # ---------------------------------------------------------------- reading Claude Code's files
 TAIL = 4 * 1024 * 1024  # a long transcript is only read from its last 4 MB

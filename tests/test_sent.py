@@ -54,7 +54,8 @@ class Failing(Table):
         with mock.patch.object(sent, 'WAIT', .2):
             self.k.send(i, 'Now', now=True, id=A); time.sleep(.6); m = self.get(i)['sending'][0]; self.assertEqual((m['state'], m['why']), ('sent', 'It reads this after its next step.'))
             q = self.k.asked({'session_id': self.k.known[i][1].sid, 'tool_name': 'Bash', 'tool_input': {'command': 'x'}}); m = self.get(i)['sending'][0]; self.assertEqual((m['state'], m['why']), ('sent', 'It reads this after you answer its question.')); self.k.answer(i, q.id, True)
-            self.k.tmux.key(i, 'Escape'); self.in_state(i, 'rest'); self.k.tmux.paste(i, 'unfinished'); self.until(lambda: self.prompt(i)); time.sleep(.5); self.assertEqual(self.way(i), [(A, 'sent')])
+        self.k.tmux.key(i, 'Escape'); self.in_state(i, 'rest'); self.k.tmux.paste(i, 'unfinished'); self.until(lambda: self.prompt(i))  # with the long wait, because this takes its time on a slow computer
+        with mock.patch.object(sent, 'WAIT', .2): time.sleep(.5); self.assertEqual(self.way(i), [(A, 'sent')])
     def test_a_command_that_leaves_nothing(self):
         i = self.start(); self.swallow(True); self.k.send(i, '/quiet', id=A)
         with mock.patch.object(sent, 'WAIT', .3): self.until(lambda: self.way(i) == [(A, 'unsure')])

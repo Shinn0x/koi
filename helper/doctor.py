@@ -32,7 +32,10 @@ def claude(koi, system):
 
 
 def git(koi, system):
-    if (found := getattr(system, 'git', lambda: shutil.which('git'))()): yield 'ok', ask(found, '--version')[1].capitalize() or 'Git', None
+    if (found := getattr(system, 'git', lambda: shutil.which('git'))()):
+        said = ask(found, '--version')[1]; v = re.search(r'(\d+)\.(\d+)', said)
+        if v and (int(v[1]), int(v[2])) < (2, 38): yield 'note', f'{said.capitalize()} is too old for one thing: adding an agent’s work to your project needs Git 2.38 or newer', 'On Ubuntu: sudo add-apt-repository ppa:git-core/ppa, then sudo apt update, then sudo apt install git\nOn a Mac: brew install git'
+        else: yield 'ok', said.capitalize() or 'Git', None
     else: yield 'note', 'Git isn’t installed. Copying a project, and reviewing and saving work, need it', 'On a Mac: xcode-select --install\nOn Linux: install git with your package manager'
     if not shutil.which('gh'): yield 'note', 'GitHub’s own program, gh, isn’t installed. Only the GitHub buttons need it', 'Get it from https://cli.github.com, then run: gh auth login'
 

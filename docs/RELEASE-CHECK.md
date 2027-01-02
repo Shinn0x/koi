@@ -8,7 +8,7 @@ Shin's list "The final version" (word for word in `docs/superpowers/next/final-v
 - **Real**: also tried with the real Claude Code on Shin's Linux laptop. "No" means: only with a stand-in for Claude.
 - **OPEN**: not finished yet. **NOT TESTED**: built, but nobody has tried it where it counts.
 
-**Result for version 1.1.1: GO for Linux, macOS and Windows with WSL 2.** Shin decided on 2 January 2027 to make Koi public. Koi has only been used with real agents on Linux. What nobody has tried yet is listed at the end, and the guide says it too. Last change: 2027-01-02.
+**Result for version 1.1.2: GO for Linux, macOS and Windows with WSL 2.** Shin decided on 2 January 2027 to make Koi public. Koi has only been used with real agents on Linux. What nobody has tried yet is listed at the end, and the guide says it too. Last change: 2027-01-02.
 
 ## 1. The agent panel
 
@@ -167,6 +167,14 @@ Built on 2 January 2027, after the lines above. Every test was green on the fina
 | Documents for a to-do: added with a button, dropped or pasted, never lost when the window closes, and refused when they can hold keys | PASS | `docs.test.mjs`; `test_board.py`: documents for a task; `test_account.py`: documents |
 | An agent reads the documents of its task without asking, and can't change them | PASS | `ONLY=docs tests/real.py` with a real agent, a text document |
 
+## New in 1.1.2
+
+| Line | Result | Proof |
+|---|---|---|
+| The handle of the Tasks sheet stays in your hand when a task changes meanwhile, and the change shows when you let go | PASS | `board.test.mjs`: a sheet over the islands. It fails with 1.1.1 |
+| `koi doctor` says when Git is too old to add an agent's work to a project | PASS | `test_doctor.py`: an old git is named |
+| Three tests no longer depend on how fast the computer is | PASS | `test_sent.py`, `test_finishing.py`, `cards.test.mjs` |
+
 ## Safety
 
 | Line | Result | Proof |
@@ -209,4 +217,4 @@ Fixing these turned up three more, also fixed: a message whose text showed late 
 
 1. Windows without WSL 2: left for later.
 2. Shin said yes to the release on 2 January 2027. The guide page is updated with each release.
-3. All tests are green on the released commit, here and at GitHub. The three Firefox tests only run here: on GitHub's computers, without a graphics card, Firefox never gets the 3D page open.
+3. All tests are green on the released commit, here and at GitHub. The four Firefox tests only run here: on GitHub's computers, without a graphics card, Firefox never gets the 3D page open.

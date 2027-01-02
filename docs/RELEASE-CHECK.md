@@ -174,7 +174,8 @@ Built on 2 January 2027, after the lines above. Every test was green on the fina
 | The handle of the Tasks sheet stays in your hand when a task changes meanwhile, and the change shows when you let go | PASS | `board.test.mjs`: a sheet over the islands. It fails with 1.1.1 |
 | `koi doctor` says when Git is too old to add an agent's work to a project | PASS | `test_doctor.py`: an old git is named |
 | A page that opens while Koi still starts waits until every board and every unfinished project is read. Before, it could get only some of them | PASS | `test_board.py`: the page opens while Koi still reads. `test_project.py`: nobody sees half of the unfinished projects. Both fail with 1.1.1 |
-| Three tests no longer depend on how fast the computer is | PASS | `test_sent.py`, `test_finishing.py`, `cards.test.mjs` |
+| "Continue in Koi" doesn't stay on "One moment…" when its window is closed and opened again very quickly | PASS | `talk.test.mjs`: continue in Koi. It fails with 1.1.1 |
+| Four tests no longer depend on how fast the computer is | PASS | `test_sent.py`, `test_finishing.py`, `test_copies.py`, `cards.test.mjs` |
 
 ## Safety
 

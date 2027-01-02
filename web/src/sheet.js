@@ -1,5 +1,8 @@
 /* Small windows and menus that every part of the page can use. */
+import { clock, exact } from './words.js';
 export const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+/* a time: short to read, and exact when you point at it */
+export const timeOf = (ms, text = clock(ms)) => { const t = el('time', '', text); t.dateTime = new Date(ms).toISOString(); t.title = exact(ms); return t; };
 export const but = (t, f, c = 'btn') => { const b = el('button', c, t); b.type = 'button'; b.onclick = f; return b; };
 export const icon = (d, label, f) => { const b = but('', f, 'icon'); b.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`; b.setAttribute('aria-label', label); b.title = label; return b; };
 const X = 'M6 6l12 12M18 6L6 18', kept = k => { try { return JSON.parse(sessionStorage.getItem(k)); } catch { return null; } }, keep = (k, v) => { try { v ? sessionStorage.setItem(k, JSON.stringify(v)) : sessionStorage.removeItem(k); } catch { /* private window */ } };
@@ -21,13 +24,15 @@ export function sheet({ title, text, parts = [], fields = [], yes, no = ['Cancel
 /* what goes and what stays, for a question before something is removed */
 export const goes = (go, stay) => { const l = el('dl', 'goes'); for (const [t, x] of [['Goes', go], ['Stays', stay]]) l.append(el('dt', '', t), ...x.filter(Boolean).map(y => el('dd', '', y))); return l; };
 
-/* A menu beside a button. items: [{ name, about, on, off, go, tick }]. tick: it can be on or off by itself */
+/* A menu beside a button. items: [{ name, about, on, off, go, tick }]. tick: it can be on or off by itself. foot: small print below them.
+   While a window is open nothing outside it can be clicked, so its menu opens inside it */
 const list = el('div', 'pick'); let owner = null; list.popover = 'auto'; list.id = 'pop'; list.setAttribute('role', 'menu'); document.body.append(list);
-export function menu(b, items, title) {
-  if (owner === b && list.matches(':popover-open')) return list.hidePopover(); owner = b; list.replaceChildren(...(title ? [el('h4', '', title)] : []), ...items.map(x => { const i = but('', () => { if (x.off) return; list.hidePopover(); x.go(); }, ''); i.setAttribute('role', x.on === undefined ? 'menuitem' : x.tick ? 'menuitemcheckbox' : 'menuitemradio'); if (x.on !== undefined) i.setAttribute('aria-checked', !!x.on); if (x.off) i.setAttribute('aria-disabled', 'true'); i.append(el('strong', '', x.name)); if (x.about) i.append(el('small', '', x.about)); return i; }));
-  list.showPopover(); const r = b.getBoundingClientRect(), under = r.bottom + 6 + list.offsetHeight < innerHeight - 8; list.style.left = Math.max(8, Math.min(innerWidth - list.offsetWidth - 8, r.right - list.offsetWidth)) + 'px'; list.style.top = Math.max(8, under ? r.bottom + 6 : r.top - list.offsetHeight - 6) + 'px'; b.setAttribute('aria-expanded', 'true'); list.querySelector('button')?.focus();
+export function menu(b, items, title, foot) {
+  if (owner === b && list.matches(':popover-open')) return list.hidePopover(); const host = b.closest('dialog') ?? document.body; if (list.parentNode !== host) host.append(list); owner = b; list.replaceChildren(...(title ? [el('h4', '', title)] : []), ...items.map(x => { const i = but('', () => { if (x.off) return; list.hidePopover(); x.go(); }, ''); i.setAttribute('role', x.on === undefined ? 'menuitem' : x.tick ? 'menuitemcheckbox' : 'menuitemradio'); if (x.on !== undefined) i.setAttribute('aria-checked', !!x.on); if (x.off) i.setAttribute('aria-disabled', 'true'); i.append(el('strong', '', x.name)); if (x.about) i.append(el('small', '', x.about)); return i; }), ...(foot ? [el('p', 'foot', foot)] : []));
+  list.showPopover(); const r = b.getBoundingClientRect(), under = r.bottom + 6 + list.offsetHeight < innerHeight - 8, at = r.right - list.offsetWidth, edge = host === document.body ? 0 : host.getBoundingClientRect().left; list.style.left = Math.max(8, Math.min(innerWidth - list.offsetWidth - 8, at < edge ? r.left : at)) + 'px'; list.style.top = Math.max(8, under ? r.bottom + 6 : r.top - list.offsetHeight - 6) + 'px'; b.setAttribute('aria-expanded', 'true'); list.querySelector('button')?.focus();
 }
 list.addEventListener('toggle', e => { if (e.newState === 'closed') { owner?.setAttribute('aria-expanded', 'false'); if (owner?.isConnected && (document.activeElement === document.body || list.contains(document.activeElement))) owner.focus({ preventScroll:true }); owner = null; } });
 export const menuKeys = e => { const l = [...e.currentTarget.querySelectorAll('button')].filter(b => b.checkVisibility()), i = l.indexOf(document.activeElement), to = { ArrowDown:i + 1, ArrowUp:i - 1, Home:0, End:-1 }[e.key]; if (to === undefined || !l.length) return; e.preventDefault(); l.at(to % l.length).focus(); };
-list.addEventListener('keydown', menuKeys);
+/* Esc closes only the menu, never the window below it */
+list.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return list.hidePopover(); } menuKeys(e); });
 export const menuOpen = () => list.matches(':popover-open');

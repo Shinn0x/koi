@@ -11,7 +11,9 @@ RELEASE = 'https://github.com/Shinn0x/koi/releases/latest/download'
 def main(args):
     here = Path(__file__).resolve().parent; web = here.parent / 'web/dist'
     match args:
-        case []: image = os.environ.get('KOI_IMAGE') or ''
+        case []:
+            image = os.environ.get('KOI_IMAGE') or ''
+            if image: print(f'KOI_IMAGE is set, so its updates will come from the Docker image {image}', file=sys.stderr)
         case ['--image', image] if image: pass
         case _: sys.exit('Use: python3 helper/pack.py [--image NAME] > install.sh')
     if image and not re.fullmatch(r'[\w.][\w./:@-]*', image, re.A): sys.exit(f'{image} is not an image name')

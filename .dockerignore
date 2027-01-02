@@ -1,4 +1,5 @@
 *
+!LICENSE
 !helper/*.py
 !helper/install.sh
 !web/index.html

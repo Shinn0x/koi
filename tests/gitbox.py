@@ -12,11 +12,11 @@ class Box:
         t = tempfile.TemporaryDirectory(); test.addCleanup(t.cleanup); self.root = Path(t.name).resolve(); self.home = self.root / 'home'; self.home.mkdir(); self.state = self.root / 'state'; self.state.mkdir(mode=0o700); self.fired = self.root / 'fired'
         env = {k: v for k, v in os.environ.items() if not k.startswith(('GIT_', 'KOI_', 'XDG_'))} | {'HOME': str(self.home), 'GIT_CONFIG_GLOBAL': str(self.home / '.gitconfig'), 'GIT_CONFIG_NOSYSTEM': '1', 'KOI_STATE': str(self.state)}
         p = mock.patch.dict(os.environ, env, clear=True); p.start(); test.addCleanup(p.stop); self.saved = {}; self.agents = {}
-        self.git(self.root, 'config', '--global', 'user.name', 'Mia Test'); self.git(self.root, 'config', '--global', 'user.email', 'mia@example.com'); self.git(self.root, 'config', '--global', 'init.defaultBranch', 'main')
+        self.git(self.root, 'config', '--global', 'user.name', 'Mia Test'); self.git(self.root, 'config', '--global', 'user.email', 'mia@example.com'); self.git(self.root, 'config', '--global', 'init.defaultBranch', 'main'); self.git(self.root, 'config', '--global', 'gc.auto', '0'); self.git(self.root, 'config', '--global', 'core.fsync', 'none')  # no tidying in the background while the folder is deleted, and no waiting for the disk
 
     def git(self, at, *args, ok=True, input=None):
         """Plain git, as in a terminal."""
-        done = subprocess.run(['git', *map(str, args)], cwd=at, capture_output=True, text=True, errors='surrogateescape', timeout=30, **({'stdin': subprocess.DEVNULL} if input is None else {'input': input}))
+        done = subprocess.run(['git', *map(str, args)], cwd=at, capture_output=True, text=True, errors='surrogateescape', timeout=30 * SLOW, **({'stdin': subprocess.DEVNULL} if input is None else {'input': input}))
         if ok and done.returncode: raise AssertionError(f'git {args}: {done.stderr}')
         return done.stdout.rstrip('\n')
 

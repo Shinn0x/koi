@@ -8,7 +8,7 @@ Shin's list "The final version" (word for word in `docs/superpowers/next/final-v
 - **Real**: also tried with the real Claude Code on Shin's Linux laptop. "No" means: only with a stand-in for Claude.
 - **OPEN**: not finished yet. **NOT TESTED**: built, but nobody has tried it where it counts.
 
-**Result for version 1.1.0: GO for Linux, macOS and Windows with WSL 2.** Shin decided on 2 January 2027 to make it public. Koi has only been used with real agents on Linux. What nobody has tried yet is listed at the end, and the guide says it too. Last change: 2027-01-02.
+**Result for version 1.1.1: GO for Linux, macOS and Windows with WSL 2.** Shin decided on 2 January 2027 to make Koi public. Koi has only been used with real agents on Linux. What nobody has tried yet is listed at the end, and the guide says it too. Last change: 2027-01-02.
 
 ## 1. The agent panel
 
@@ -119,8 +119,27 @@ Shin's list "The final version" (word for word in `docs/superpowers/next/final-v
 | **5** One tiny project from idea to finished, with a restart | PASS | `tests/whole.py`, 1 January 2027: idea, plan, build, comment, merge, checks, archive, Koi started again, reopened. ALL PASS in 124 seconds | Yes, with real agents |
 | **6** Alerts when an agent needs you, finishes or fails | PASS | `alerts.test.mjs`, `test_alerts.py` | One real alert shown on Linux. macOS NOT TESTED |
 | **6** Windows: compare and recommend | PASS | `docs/superpowers/next/6-alerts-and-windows/plan.md`. psmux passed every point of `tests/proof_windows.py` on GitHub's Windows machine | |
-| **6** Windows without WSL 2: installer, startup task, agents, tests on GitHub | LATER | Not part of 1.1.0. Windows works through WSL 2 | |
+| **6** Windows without WSL 2: installer, startup task, agents, tests on GitHub | LATER | Not part of 1.1.1. Windows works through WSL 2 | |
 | **7** The public guide page | PASS | `docs/public-page/`, with install steps for each system and new pictures. Measured at 1280, 720 and 320 px | |
+
+## New in 1.1.1
+
+It runs on Shin's laptop since 2 January 2027. The proofs use a stand-in for Claude.
+
+| Line | Result | Proof |
+|---|---|---|
+| Any question can be answered once all of it was visible, with the whole folder, "Try again" and "Open Terminal" | PASS | `cards.test.mjs`: short, long and empty texts, 100 to 150 %, a phone, only the keyboard |
+| **Testing** has its own colour and filter, and the filter stays on in Tasks | PASS | `quick.test.mjs`: testing is a status of its own; `test_results.py` |
+| A task goes to Review only when its tests have ended | PASS | `test_board.py`: not finished while its tests run |
+| **Mark done** does the same on a card and in the review | PASS | `board.test.mjs`: Mark done is the same as in the review |
+| Times in the chat, in Projects and on task cards | PASS | `talk.test.mjs`: when each message was; `board.test.mjs`: when a task moved; `test_reader.py` |
+| The Terminal tab stays until you remove it | PASS | `terminal.test.mjs`: its tab stays with one agent |
+| Welcome in seven steps | PASS | `hello.test.mjs`, also at 320 px |
+| About says what Koi is, with every licence in full | PASS | `hello.test.mjs`: each licence is complete. The build stops if a library has none |
+| Removing a project or a task also removes agents that have nothing else to do | PASS | `test_board.py`, `board.test.mjs` |
+| An updated Git counts at once, without starting Koi again | PASS | `test_repo.py`: an updated git counts at once |
+| A restart never gets stuck with tmux 3.2 (Ubuntu 22.04) | PASS | `test_rules.py`: a program that ended counts as closed. 366 restarts in a row with tmux 3.2a, before about 4 of 100 got stuck |
+| A plan never stays on "Reading your idea" when Claude has already asked something | PASS | `start.test.mjs`: "news can be faster than an answer", and the store alone. Both fail with Koi 1.1.0. Found on the real Windows of GitHub, where the browser draws slowly |
 
 ## Safety
 
@@ -154,7 +173,7 @@ Fixing these turned up three more, also fixed: a message whose text showed late 
 
 ## Known problems and what nobody has tried
 
-- macOS has only been tested at GitHub with a stand-in for Claude. Windows through WSL 2 was never tried on a real PC, and Windows without WSL 2 isn't built. ARM computers were never tried.
+- macOS has only been tested at GitHub with a stand-in for Claude. Windows through WSL 2 is tested the same way, in a real Chrome window, but it was never tried on a real PC. Windows without WSL 2 isn't built. ARM computers were never tried.
 - Never tried for real: push and pull request on GitHub, making a GitHub repository, signing in to Claude and GitHub from the page, restarting an agent for new rules, a real phone, a screen reader.
 - Between Koi's last look at the screen and its key press there are a few thousandths of a second in which a question could still appear. Claude Code offers no way to close that gap.
 - After Koi itself crashes, a running Preview stays open.
@@ -163,5 +182,5 @@ Fixing these turned up three more, also fixed: a message whose text showed late 
 ## Before a GO
 
 1. Windows without WSL 2: left for later.
-2. Shin said yes to the release on 2 January 2027. The new guide page goes live with it.
+2. Shin said yes to the release on 2 January 2027. The guide page is updated with each release.
 3. All tests are green on the released commit, here and at GitHub. The three Firefox tests only run here: on GitHub's computers, without a graphics card, Firefox never gets the 3D page open.

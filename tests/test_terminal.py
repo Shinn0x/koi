@@ -40,7 +40,7 @@ class Base(unittest.TestCase):
 
 class Attached(Base):
     """A real tmux with a real terminal on it."""
-    def setUp(self): super().setUp(); self.t = self.tmux(); self.a, self.b = (self.t.start(self.h.work, ['cat']) for _ in 'ab'); self.until(lambda: self.places()[0].count('') == 1 and all(x.endswith(' cat') for x in self.places()[0] if x))
+    def setUp(self): super().setUp(); self.t = self.tmux(); self.a, self.b = (self.t.start(self.h.work, ['cat']) for _ in 'ab'); self.until(lambda: self.places()[0].count('') == 1 and all(x.endswith((' cat', ' sh')) for x in self.places()[0] if x))
     def size(self, name=None): return self.t.run('display-message', '-p', '-t', f'={name or self.a}:', '#{window_width}x#{window_height}').stdout.strip()
     def open(self, cols=100, rows=30): x = terminal.Terminal(self.t.command('attach-session', '-t', f'={self.a}'), koi.clean_env(), cols, rows); self.addCleanup(x.close); self.until(lambda: self.size() == f'{cols}x{rows}'); return x
     def drain(self, x, seconds=.25):
@@ -124,7 +124,7 @@ class Through(Base):
         self.k.tmux.kill(self.a); self.assertEqual(self.visit().status, 404); self.assertEqual(self.clients(), 0)
     def test_the_end_of_the_agent_is_said(self):
         v = self.visit(); v.say(1, b'{"size":[90,20]}'); v.read(); self.k.tmux.kill(self.a); said = v.ends(); self.assertIn((1, b'{"state": "ended"}'), said); self.assertEqual(said[-1][0], 8)
-    def test_leaving_with_ctrl_b_d_is_not_the_end(self): v = self.visit(); v.say(1, b'{"size":[90,20]}'); v.read(); v.say(2, b'\x02d'); self.assertIn((1, b'{"state": "left"}'), v.ends())
+    def test_leaving_with_ctrl_b_d_is_not_the_end(self): v = self.visit(); v.say(1, b'{"size":[90,20]}'); v.until(b'"others": 0'); time.sleep(.5); v.say(2, b'\x02d'); self.assertIn((1, b'{"state": "left"}'), v.ends())
     def test_each_window_knows_about_the_others(self):
         v = self.visit(); v.say(1, b'{"size":[90,20]}'); v.until(b'"others": 0'); w = self.visit(); w.say(1, b'{"size":[80,20]}'); w.until(b'"others": 1'); v.until(b'"others": 1'); w.s.close(); v.until(b'"others": 0')
     def test_at_most_four(self):

@@ -3,7 +3,7 @@ import { moment } from './usage.js';
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 const MOON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.500 14.500A8.500 8.500 0 1 1 10 4a7 7 0 0 0 9.500 10.500z"/></svg>', AT = 'Wake up at reset';
 
-export const dot = a => 'dot ' + (a.asleep ? 'nap' : a.s);
+export const dot = a => 'dot ' + (a.asleep ? 'nap' : a.testing && a.s === 'work' ? 'test' : a.s);
 /* its status, or '' when it isn't asleep */
 export const word = a => { const n = a.asleep; return !n ? '' : !n.wakes ? 'Limit reached' : n.until ? `Asleep until ${moment(n.until, true)}` : 'Asleep until the limit resets'; };
 export const low = a => word(a).replace(/^./, c => c.toLowerCase());

@@ -77,6 +77,8 @@ class Planning(Desk):
         self.assertEqual(f[2:], ['--permission-mode', 'plan', '--model', 'haiku', '--name', 'Plan: Photos; $(rm -rf ~) "x"', '--session-id', a['conversation'], '--tools', 'Read,Edit,Write,AskUserQuestion,ExitPlanMode', '--strict-mcp-config'])
         self.assertEqual(a['folder'], str((self.dir / 'desk').resolve())); self.assertEqual(list((self.dir / 'desk').iterdir()), []); self.assertIn('Photos; $(rm -rf ~) "x"', self.said(d['agent'])[0]); self.assertIn('It is a website.', self.said(d['agent'])[0]); self.assertIn('AskUserQuestion', self.said(d['agent'])[0])
         self.assertEqual([p['path'] for p in self.k.folders()], [str(self.h.work.resolve())])  # not in the recent folders
+    def test_every_change_has_a_higher_number(self):
+        d = self.plan(); self.assertEqual(self.draft(d['id'])['rev'], d['rev']); then = self.fine(f"drafts/{d['id']}/approve", seen=d['plan']['seen'])['draft']['rev']; self.assertGreater(then, d['rev']); self.helper(); self.assertGreater(self.draft(d['id'])['rev'], then)
     def test_without_questions(self): d = self.plan(ask=False); self.assertIn('Don’t ask me questions', self.said(d['agent'])[0])
     def test_what_is_refused(self):
         self.assertEqual(self.no(400, 'plan', idea='  ')['field'], 'idea'); self.no(400, 'plan'); self.no(400, 'plan', idea='x' * 20001); self.no(400, 'plan', idea='x', kind='castle'); self.no(400, 'plan', idea='x', model='gpt'); self.assertEqual(self.everything()['drafts'], []); self.assertEqual(self.k.agents(), [])
@@ -211,7 +213,7 @@ class Copying(Desk):
         a = repo.Address(str(self.source()), 'github.com', 'Tide'); p = mock.patch.object(repo, 'PROTOCOLS', 'file'); p.start(); self.addCleanup(p.stop)
         with mock.patch.object(repo, 'address', return_value=a): return self.fine('copy', url='x', folder='~/New', **more)['copy']
     def test_copy_then_open(self):
-        c = self.copy(); self.assertEqual((c['folder'], c['name']), ('~/New/Tide', 'Tide')); c = self.copied(c['id'], 'done'); self.assertEqual(c['brings'], {'claude': ['settings.json'], 'mcp': False, 'instructions': False, 'submodules': []}); self.assertEqual(self.everything()['projects'], []); p = self.fine('open', folder=c['folder'])['project']; self.assertEqual((p['name'], p['tasks'], p['git']), ('Tide', [], True)); self.assertEqual(self.everything()['copies'], [])
+        c = self.copy(); self.assertEqual((c['folder'], c['name']), ('~/New/Tide', 'Tide')); then = c['rev']; c = self.copied(c['id'], 'done'); self.assertGreater(c['rev'], then); self.assertEqual(self.copied(c['id'], 'done')['rev'], c['rev']); self.assertEqual(c['brings'], {'claude': ['settings.json'], 'mcp': False, 'instructions': False, 'submodules': []}); self.assertEqual(self.everything()['projects'], []); p = self.fine('open', folder=c['folder'])['project']; self.assertEqual((p['name'], p['tasks'], p['git']), ('Tide', [], True)); self.assertEqual(self.everything()['copies'], [])
     def test_an_address_with_a_password(self): said = self.no(400, 'copy', url='https://mia:s3cret@example.com/a/b', folder='~/Projects'); self.assertEqual(said['field'], 'url'); self.assertNotIn('s3cret', json.dumps(said)); self.assertEqual(self.everything()['copies'], [])
     def test_a_taken_place(self): (self.user / 'Projects/b').mkdir(); (self.user / 'Projects/b/x').write_text(''); self.assertEqual(self.no(409, 'copy', url='https://example.com/a/b', folder='~/Projects')['field'], 'name')
     def test_what_failed(self):

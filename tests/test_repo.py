@@ -15,6 +15,14 @@ class Case(unittest.TestCase):
         return str(e.exception)
 
 
+class Version(Case):
+    def test_an_updated_git_counts_at_once(self):
+        git = self.b.root / 'git'
+        def put(v, at): git.write_text(f'#!/bin/sh\necho git version {v}\n'); git.chmod(0o755); os.utime(git, (at, at))
+        with mock.patch.object(repo, 'program', return_value=str(git)):
+            put('2.34.1', 1000); self.assertEqual(repo.version(), (2, 34)); put('2.50.0', 2000); self.assertEqual(repo.version(), (2, 50)); git.unlink(); self.assertEqual(repo.version(), (0, 0))
+
+
 class Addresses(Case):
     def test_only_https_and_ssh_addresses(self):
         for bad in ('', '  ', 'ext::sh -c x', 'ext::sh', 'file:///tmp/x', 'git://host/a/b', 'http://github.com/a/b', '/tmp/x', './x', '../x', '~/x', 'C:\\x', '-x', '--upload-pack=touch', 'https://github.com/a/b\nx', 'https://github.com/a/b\x07', 'https://-oProxyCommand=x/a', 'ssh://-oProxyCommand=x/a', '-oProxyCommand=x@h:a/b', 'git@-oProxyCommand=x:a/b', 'https://', 'https:///a', 'https://host', 'ftp://h/a', 'word', 'https://h/a?x=1', 'https://h:99999/a', 'git@host:/etc/x', 'https://github.com/a b'):

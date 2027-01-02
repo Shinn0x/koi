@@ -2,7 +2,7 @@
 
 This goes on from `docs/projects-api.md`. `<id>` is the board's id, `p-…`. The helper file is `helper/finishing.py`, the window is `web/src/finish.js`.
 
-Every address except `summary` and `reopen` refuses an archived project: 409, `why: "archived"`.
+Starting the checks, `fix`, publishing and `archive` refuse an archived project: 409, `why: "archived"`. Looking at it still works.
 
 **Look, then click.** `look` changes nothing and gives `facts` and `seen`. `go` needs that `seen` back. When something is different by then, nothing is done: 409, `why: "changed"`, with new `facts`, `seen` and `stop`.
 
@@ -29,7 +29,7 @@ Runs nothing. The same body comes as `check` news.
 | Address | Body | Answer |
 |---|---|---|
 | `POST …/check` | `{}` or `{"only": ["secrets"]}` | 202, the view. A second click while it runs starts nothing |
-| `POST …/check/stop` | `{}` | the view |
+| `POST …/check/stop` | `{}` | `{}`. If something was running, the view comes as `check` news |
 | `POST …/check/<key>/mark` | `{"place": "…", "as": "off"}` | the view. `as`: `off`, `not-secret`, `fine` (README), or `null` to take it back |
 | `GET …/check/<key>/message` | | `{"title", "text"}`, to show before it is sent |
 | `POST …/check/<key>/fix` | `{"text": "…"}` | `{"project", "task", "agent", "why"}`. When no agent can start, the task waits in To do and `why` says so |
@@ -48,7 +48,7 @@ For `message` and `fix`, `<key>` can also be `write-tests` and `deploy`.
 | `POST …/deploy/go` | `{"seen": "…"}` | 202 `{"run"}`. Its lines come as `runLine` and `runState` news with `kind: "deploy"` |
 
 - `is: "unknown"` means that nobody knows if it arrived. Look again, never send again by yourself.
-- `stop` is `null` or `{"why", "text"}`. `why`: `nohub`, `behind`, `same`, `secret`, `signed out`, `missing`, `first`, `branch`, `empty`, `address`, `elsewhere`, `command`.
+- `stop` is `null` or `{"why", "text"}`. `why`: `nohub`, `behind`, `same`, `secret`, `signed out`, `missing`, `first`, `branch`, `empty`, `address`, `elsewhere`, `command`, `archived` (on GitHub).
 - 502 with `why: "half"`: the branch arrived, the pull request didn't. `said` is what GitHub wrote.
 - Koi never forces a push, and it doesn't save what a deploy command prints.
 
@@ -65,6 +65,7 @@ Body `{"rev": 7, "seen": "…"}`. Changes nothing in the folder. The mark is sav
 | Status | `why` | More |
 |---|---|---|
 | 409 | `busy` | `agent`: it works, waits for you or is starting |
+| 409 | `asleep` | `agent`: it sleeps because of a usage limit and goes on later |
 | 409 | `deploy` | the deploy command still runs |
 | 409 | `changed` | `summary`: the new one |
 | 409 | `rev` | `project`: the board now |

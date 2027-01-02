@@ -76,7 +76,7 @@ class Restarts:
         tmux = self.koi.tmux; at = ('-t', f'={name}:'); tmux.run('send-keys', '-R', *at, ';', 'clear-history', *at)  # Claude Code draws the conversation again
         r = tmux.run('respawn-pane', *at, '-c', folder, *argv); end = time.time() + self.come
         if r.returncode: raise self.no(500, CLOSED)
-        tmux.run('set-option', '-t', f'={name}:', '@koi_counts', '1')  # it has Koi's newest settings now, so it says how much of the plan is used
+        tmux.run('set-option', *at, '@koi_folder', folder[:-1] + '\\;' if folder.endswith(';') else folder, ';', 'set-option', *at, '@koi_counts', '1')  # it has Koi's newest settings now, so it says how much of the plan is used
         while time.time() < end:
             pid, dead = self.pane(name)
             if dead: raise self.no(500, CLOSED + self.last_words(name))

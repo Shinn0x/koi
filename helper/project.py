@@ -107,10 +107,19 @@ seen = lambda text: hashlib.sha256(text.encode('utf-8', 'surrogatepass')).hexdig
 
 
 # ---------------------------------------------------------------- planning
+class Numbers:
+    """A number for each state the page gets, higher with every change. An answer can arrive after newer news, and then the higher number counts. It is a time, so it also grows over a restart."""
+    def __init__(self): self.last = {}
+    def of(self, id, out):
+        was, rev = self.last.get(id, (None, 0))
+        if out != was: rev = max(rev + 1, now()); self.last[id] = (out, rev)
+        return {**out, 'rev': rev}
+
+
 class Drafts:
     """Projects that aren't made yet. Koi's lock is held for everything here, except while Koi types into an agent or makes the project."""
     ID = re.compile(r'd-[0-9a-f]{6}')
-    def __init__(self, koi): self.koi, self.folder, self.desk, self.found, self.trouble, self.making, self.over, self.told, self.early = koi, koi.folder / 'drafts', koi.folder / 'desk', None, [], {}, {}, {}, {}
+    def __init__(self, koi): self.koi, self.folder, self.desk, self.found, self.trouble, self.making, self.over, self.told, self.early = koi, koi.folder / 'drafts', koi.folder / 'desk', None, [], {}, {}, {}, {}; self.numbers = Numbers()
 
     # ---- the files
     def all(self):
@@ -136,7 +145,7 @@ class Drafts:
     def forget(self, id, project=None):
         self.over[id] = project
         for end in ('.json', '.json.bak'): (self.folder / f'{id}{end}').unlink(missing_ok=True)
-        self.found.pop(id, None)
+        self.found.pop(id, None); self.numbers.last.pop(id, None)
 
     def planner(self, agent): return next((d for d in self.all().values() if d['agent'] and d['agent'] == agent), None)
 
@@ -243,7 +252,8 @@ class Drafts:
     def view(self, d, a):
         state = self.state(d, a); said = next((l['t'] for l in reversed(a['log']) if l['k'] == 'bot'), '') if state == 'said' else None
         if said is not None and a['asleep']: said = f"The {a['asleep']['name']} limit is reached. {'It goes on by itself after the reset.' if a['asleep']['wakes'] else 'It won’t go on by itself. Open its chat to wake it up at the reset.'}"
-        return {**{k: d[k] for k in ('id', 'idea', 'kind', 'model', 'ask', 'at')}, 'state': state, 'agent': a and a['id'], 'said': said, 'step': self.making.get(d['id']), 'plan': d['plan'] and {'text': d['plan'], 'seen': seen(d['plan']), **read_plan(d['plan'])}}
+        out = {**{k: d[k] for k in ('id', 'idea', 'kind', 'model', 'ask', 'at')}, 'state': state, 'agent': a and a['id'], 'said': said, 'step': self.making.get(d['id']), 'plan': d['plan'] and {'text': d['plan'], 'seen': seen(d['plan']), **read_plan(d['plan'])}}
+        return self.numbers.of(d['id'], out)
 
 
 # ---------------------------------------------------------------- places
@@ -433,8 +443,20 @@ class Projects(board.Work):
             if not tasks: raise Refused(409, 'Koi couldn’t find tasks in docs/PLAN.md.')
             self.boards.rebuild(id, real, tasks)
 
-    def forget(self, id):
-        with self.koi.lock: self.boards.forget(id)
+    def forget(self, id, agents=None):
+        """The project leaves Koi, and with it those of its agents that the question on the page named. One that still works, or that has a task in another project, stays. Returns who left."""
+        named = {x for x in agents if isinstance(x, str)} if isinstance(agents, list) else set(); left = []
+        with self.koi.lock:
+            d = self.boards.get(id)[0]; tasks = {t['id'] for t in d['tasks']}
+            if named:
+                self.follow(self.koi.agents()); by = {w.get('id') for t in d['tasks'] if (w := t['agent'])}; real = d['folder'] and os.path.realpath(d['folder'])
+                for a in self.koi.agents():
+                    if a['id'] not in named or not a['managed'] or self.drafts.planner(a['id']) or self.koi.writer.works(a['id']) or not (a['id'] in by or os.path.realpath(a['folder']) == real): continue
+                    if board.still(a) or self.has_more(a, tasks): continue
+                    try: self.koi.remove(a['id']); left.append(a['id'])
+                    except Refused: pass  # it began to work this very moment, so it stays
+            self.boards.forget(id)
+        return left
 
     def noticed(self, id):
         with self.koi.lock: self.boards.change(id, ANY, lambda d: d.pop('restored', None))
@@ -464,7 +486,7 @@ class Projects(board.Work):
         c = self.copied(id); copy = c['copy']; v = copy.view()
         if v['state'] == 'done' and not c['brings']: c['brings'] = self.brings(copy.target)
         if v['state'] in ('failed', 'cancelled'): c['around'].undo()
-        return {'id': id, **v, 'url': copy.address.url, 'name': copy.target.name, 'folder': self.koi.tidy(copy.target), 'free': self.gb(copy.target.parent), 'said': copy.said if v['state'] == 'failed' else None, 'signin': v['state'] == 'failed' and copy.address.host == 'github.com' and copy.address.url.startswith('https') and v['why'] == repo.WRONG[0][1], 'brings': c['brings'], 'at': c['at']}
+        return c.setdefault('numbers', Numbers()).of(id, {'id': id, **v, 'url': copy.address.url, 'name': copy.target.name, 'folder': self.koi.tidy(copy.target), 'free': self.gb(copy.target.parent), 'said': copy.said if v['state'] == 'failed' else None, 'signin': v['state'] == 'failed' and copy.address.host == 'github.com' and copy.address.url.startswith('https') and v['why'] == repo.WRONG[0][1], 'brings': c['brings'], 'at': c['at']})
 
     # ---- what the page sees
     def view(self, id):
@@ -514,7 +536,7 @@ class Projects(board.Work):
             case ['copies', i, 'drop']: self.drop_copy(i); return 200, {}
             case [i, 'tasks']: self.add(i, rev, get('title'), get('detail')); return 201, self.one(i)
             case [i, 'find']: self.find(i, get('folder'))
-            case [i, 'forget']: self.forget(i); return 200, {}
+            case [i, 'forget']: return 200, {'removed': self.forget(i, get('agents'))}
             case [i, 'rebuild']: self.rebuild(i, get('folder'))
             case [i, 'seen']: self.noticed(i)
             case [i, 'mode']: did = self.rule(i, rev, get('mode')); return 200, {**self.one(i), **did}

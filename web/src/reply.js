@@ -8,7 +8,7 @@ export const about = (key, q) => `${q.id && key.endsWith(q.id) ? key.slice(0, -q
 /* the card goes away under the mouse: a second quick click marks no words of the chat below it */
 const no = e => e.preventDefault(), calm = () => { addEventListener('selectstart', no, true); setTimeout(() => removeEventListener('selectstart', no, true), 600); };
 const WAIT = 10000, STAY = 5000, short = t => t.length > 70 ? t.slice(0, 69).trimEnd() + '…' : t;
-export const words = body => body.answers ? Object.values(body.answers).flat().join(', ') : body.yes ? body.always ? 'Yes, don’t ask again' : 'Yes, go ahead' : body.why ? `No. ${body.why}` : 'No';
+export const words = (body, q) => body.answers ? Object.values(body.answers).flat().join(', ') : body.yes ? body.always ? 'Yes, don’t ask again' : q?.kind === 'trust' ? 'Yes, I trust it' : 'Yes, go ahead' : body.why ? `No. ${body.why}` : 'No';
 export function replies({ call, paint, terminal }) {
   const box = document.querySelector('.after'), sent = new Map(), asked = new Map(), keyOf = (a, q) => a.sid + q.id;
   const quiet = e => { if (e.until) return; e.until = Date.now() + STAY; setTimeout(paint, STAY + 50); };
@@ -25,7 +25,7 @@ export function replies({ call, paint, terminal }) {
     /* q: the question on the screen now, if there is one */
     paint(a, q) {
       if (!a) return; if (q?.id) asked.set(a.sid, q.id); read(a); const e = [...sent.values()].filter(e => e.sid === a.sid).at(-1), stuck = e?.state === 'stuck', show = e && (e.state === 'failed' ? !!q && q.id === e.id : stuck ? q?.kind === 'terminal' : !q) ? e : null, key = show ? [a.sid, e.id, e.state, e.why, e.tries].join('|') : ''; if (box.dataset.k === key) return; box.dataset.k = key; box.hidden = !show; if (!show) return box.replaceChildren(); box.className = 'after ' + e.state;
-      const said = e.body && short(words(e.body)), p = (...x) => { const n = el('p'); n.append(...x); return n; }, name = a.name;
+      const said = e.body && short(words(e.body, e.q)), p = (...x) => { const n = el('p'); n.append(...x); return n; }, name = a.name;
       box.replaceChildren(...({ sending:() => [p(`Sending: ${said}`)], sent:() => [p(`Sent: ${said}`)], on:() => [p(`Sent. ${name} goes on.`)], there:() => [p(e.tries ? 'It was already answered in its terminal, so yours wasn’t sent.' : 'It was answered in its terminal.')], cut:() => [p('You interrupted it, so its question is closed.')], stuck:() => [p('You answered: ', el('b', '', said))],
         failed:() => { const d = el('div', 'acts'); d.append(but('Retry', () => send(a, e.q, e.body), 'btn primary'), but('Open Terminal', terminal)); return [p(el('b', '', 'Your answer wasn’t sent. '), e.why), d]; } })[e.state]()); } };
 }

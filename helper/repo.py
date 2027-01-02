@@ -68,8 +68,11 @@ def program():
 
 
 @functools.lru_cache(maxsize=8)
-def _version(git): return tuple(map(int, re.findall(r'\d+', subprocess.run([git, '--version'], stdin=subprocess.DEVNULL, capture_output=True, text=True).stdout)[:2]))
-def version(): return _version(program()) if program() else (0, 0)
+def _version(git, changed): return tuple(map(int, re.findall(r'\d+', subprocess.run([git, '--version'], stdin=subprocess.DEVNULL, capture_output=True, text=True).stdout)[:2]))
+def version():
+    """Looked up again when the file changes, so an updated Git counts without a restart."""
+    try: return _version(program(), os.stat(program()).st_mtime_ns) if program() else (0, 0)
+    except OSError: return (0, 0)
 def need(least, what):
     if version() < least: raise Unsafe(f'{what} needs Git {least[0]}.{least[1]} or newer. This computer has {".".join(map(str, version()))}.' if program() else NO_GIT)
 NO_GIT = 'Git isn’t installed on this computer. Install it, then try again.'

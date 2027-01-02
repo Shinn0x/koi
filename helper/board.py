@@ -145,6 +145,11 @@ def came_out(result):
     return next((l.strip().lstrip('#*->• ').replace('**', '').replace('`', '') for l in result['text'].splitlines() if l.strip()), '')[:200]
 
 
+def still(a):
+    """Whether an agent isn't finished: it works, asks, starts, or sleeps until a usage limit is over."""
+    return a['state'] != 'rest' or bool(a.get('asleep') and a['asleep']['wakes'])
+
+
 def agent_name(title): return ''.join(c if c.isprintable() else ' ' for c in title).strip().lstrip('- ')[:80] or 'Task'
 
 
@@ -210,7 +215,7 @@ class Work:
             s = (self.koi.known.get(a['id']) or (None, None))[1]; result, state = a.get('result'), {'unknown': 'starting'}.get(a['state'], a['state'])
             if nap := a.get('asleep'): state = 'asleep' if nap['wakes'] else 'limit'  # it goes on where it stopped, so nobody has to say so
             elif state == 'rest' and s and not result and (s.story.cut or s.story.broke): state = 'stopped'
-            fresh = state == 'rest' and result and result['n'] != who.get('mark') and not a.get('queue')
+            fresh = state == 'rest' and result and result['n'] != who.get('mark') and not a.get('queue') and not a.get('testing')  # its tests still run, so it isn't finished
             if who.get('now') and t['col'] in ('doing', 'review'):
                 if fresh: agent['mark'] = result['n']; new.update(turns=t['turns'] + 1, note=came_out(result)); new.update({'col': 'review', 'at': now()} if doing else {})
                 elif not doing and state in ('work', 'need') and s and not s.facts.end: new.update(col='doing', at=now())  # you wrote to it, so it works on it again
@@ -425,6 +430,21 @@ class Work:
             t, _ = self.begin(id, tid, rev)
             if t['agent'] and t['agent'].get('now'): self.idle(tid)
             at = next(n for n, x in enumerate(self.boards.get(id)[0]['tasks']) if x['id'] == tid); kept = copy.deepcopy(t); self.boards.change(id, ANY, lambda d: d.update(tasks=[t for t in d['tasks'] if t['id'] != tid])); self.removed[id, tid] = at, kept
+
+    def has_more(self, a, but):
+        """Whether an agent has a task besides these, in any project: one it did, one it does, or one that waits for it."""
+        its = lambda w: bool(w) and (w.get('id') == a['id'] or bool(w.get('sid')) and w['sid'] == a.get('conversation'))
+        return any(t['id'] not in but and (its(t['agent']) or its(t.get('wait'))) for d, _ in self.boards.all().values() for t in d['tasks'])
+
+    def remove_with(self, agent, tasks):
+        """Tasks were removed, and their agent goes along, because they were all it had. The page asked a moment ago, so this looks again. When it has more to do, everything stays."""
+        named = {x for x in tasks if isinstance(x, str)} if isinstance(tasks, list) else set()
+        with self.koi.lock:
+            agents = self.koi.agents(); self.follow(agents); a = next((a for a in agents if a['id'] == agent), None)
+            if not a: raise Refused(404, 'That agent has closed.')
+            if still(a): raise Refused(409, f"{a['name']} is still working. Stop it before you remove it.")
+            if self.has_more(a, named): raise Refused(409, f"{a['name']} has another task now, so nothing was removed.")
+            self.koi.remove(agent); self.let_go(a, tasks, None)
 
     def let_go(self, a, tasks, project):
         """An agent was removed, and its tasks go along: only the ones that the question on the page named. project: its last agent left, so the rest of them may go too."""

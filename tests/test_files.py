@@ -56,6 +56,18 @@ class Files(unittest.TestCase):
         p = self.put('a.md'); s = self.session(made(p)); fid = s.agent()['files'][0]['id']; p.unlink(); self.assertEqual(self.refused(s, fid), 410)
 
     def test_unknown_file(self): self.assertEqual(self.refused(self.session(you('x')), '../../etc/passwd'), 404)
+    def temp(self):
+        """Claude's own temporary folder, where an agent draws things that don't belong in the project."""
+        t = Path(self.h.tmp.name) / 'tmp'; d = t / f'claude-{os.getuid()}' / 'work' / 'scratchpad'; d.mkdir(parents=True); old = os.environ.get('CLAUDE_CODE_TMPDIR'); os.environ['CLAUDE_CODE_TMPDIR'] = str(t)
+        self.addCleanup(lambda: os.environ.pop('CLAUDE_CODE_TMPDIR') if old is None else os.environ.update(CLAUDE_CODE_TMPDIR=old)); return d
+    def test_a_drawing_in_claudes_temporary_folder(self):
+        d = self.temp(); (d / 'idea.png').write_bytes(b'png'); s = self.session(bot(f'Picture: `{d}/idea.png`')); f = s.agent()['files'][0]; self.assertEqual((f['name'], f['kind'], f['path']), ('idea.png', 'image', str((d / 'idea.png').resolve()))); self.assertEqual(koi.open_file(s, f['id'])[0].read_bytes(), b'png')
+    def test_only_what_the_agent_shows_you_from_there(self):
+        d = self.temp(); (d / 'notes.md').write_text('x'); self.assertEqual(self.names(self.session(made(d / 'notes.md'))), [])
+    def test_nothing_else_from_the_temporary_folder(self):
+        d = self.temp(); out = d.parents[2] / 'other.png'; out.write_text('x'); (d / '.env.md').write_text('x'); (d / 'run.sh').write_text('x'); (d / 'way.png').symlink_to('/etc/hostname'); self.assertEqual(self.names(self.session(bot(f'{out} {d}/.env.md {d}/run.sh {d}/way.png'))), [])
+    def test_a_drawing_swapped_for_a_shortcut_is_refused(self):
+        d = self.temp(); p = d / 'idea.png'; p.write_text('x'); s = self.session(bot(f'{p}')); fid = s.agent()['files'][0]['id']; p.unlink(); p.symlink_to('/etc/hostname'); self.assertEqual(self.refused(s, fid), 403)
     def test_outside_the_folder_is_not_listed(self):
         o = Path(self.h.tmp.name) / 'elsewhere.md'; o.write_text('x'); self.assertEqual(self.names(self.session(made(o))), [])
     def test_same_file_twice_is_one(self): p = self.put('a.md'); self.assertEqual(self.names(self.session(made(p), made(p), bot('see a.md'))), ['a.md'])

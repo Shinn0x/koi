@@ -2,12 +2,12 @@
 """Koi: start Claude Code agents, and let the Koi page show and control them."""
 import sys
 if __name__ == '__main__' and sys.argv[1:] == ['statusline']: import usage; sys.exit(usage.run())  # before everything heavy: it runs after every answer of every agent
-import hashlib, http.client, http.server, itertools, json, os, queue, re, secrets, select, shlex, shutil, signal, socket, socketserver, subprocess, threading, time, urllib.parse
+import hashlib, http.client, http.server, itertools, json, os, queue, re, secrets, select, shlex, shutil, signal, socket, socketserver, stat, subprocess, threading, time, urllib.parse
 from pathlib import Path
 import account, alerts, asks, complete, copies, finishing, limit, message, models, old, project, restart, results, reviewing, rules, system, talk, terminal, usage, writer
 from refused import Refused
 
-VERSION = '1.1.0'
+VERSION = '1.1.1'
 
 # ---------------------------------------------------------------- reading Claude Code's files
 TAIL = 4 * 1024 * 1024  # a long transcript is only read from its last 4 MB
@@ -40,6 +40,14 @@ def inside(path, folder):
     return real
 
 
+def drawn(path):
+    """The same for Claude's own temporary folder, where agents put mockups and screenshots. Only what an agent names in a reply comes from there, and only out of a folder that is yours."""
+    root = os.path.join(os.environ.get('CLAUDE_CODE_TMPDIR') or '/tmp', f'claude-{os.getuid()}')
+    try: st = os.lstat(root)
+    except OSError: return None
+    return inside(path, root) if stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid() else None
+
+
 class Shelf:
     """Everything one agent made: files in its folder, and web links from its replies."""
     def __init__(self, folder, since): self.folder, self.since, self.items, self.waiting = folder, since, {}, {}
@@ -51,8 +59,8 @@ class Shelf:
         while len(self.items) > FILES: del self.items[next(iter(self.items))]
         return self.items[fid]
 
-    def made(self, path):
-        real = inside(path, self.folder)
+    def made(self, path, shown=False):
+        real = inside(path, self.folder) or shown and drawn(path)
         return self.put(real, {'name': os.path.basename(real), 'kind': KINDS[real.rsplit('.', 1)[-1].lower()], 'path': real}) if real else None
 
     def mentioned(self, text):
@@ -65,11 +73,11 @@ class Shelf:
         """Files named in a reply that exist now and are newer than the session."""
         out = []
         for path in list(self.waiting):
-            real = inside(path, self.folder)
+            real = inside(path, self.folder) or drawn(path)
             if not real: del self.waiting[path]; continue
             try: new = os.path.isfile(real) and os.path.getmtime(real) >= self.since
             except OSError: new = False
-            if new: del self.waiting[path]; out.append(self.made(real))
+            if new: del self.waiting[path]; out.append(self.made(real, True))
         return [f for f in out if f]
 
     def view(self):
@@ -79,7 +87,7 @@ class Shelf:
             if 'path' in f:
                 try: size = os.lstat(f['path']).st_size
                 except OSError: pass
-            out.append({'id': f['id'], 'name': f['name'], 'kind': f['kind'], 'size': size, 'url': f.get('url'), 'at': f['at']})
+            out.append({'id': f['id'], 'name': f['name'], 'kind': f['kind'], 'size': size, 'url': f.get('url'), 'path': f.get('path'), 'at': f['at']})
         return out
 
 
@@ -87,7 +95,7 @@ def open_file(session, file_id):
     f = session.shelf.items.get(file_id)
     if not f or 'path' not in f: raise Refused(404, 'That file isn’t in this agent’s list.')
     if not os.path.lexists(f['path']): raise Refused(410, f"{f['name']} was moved or deleted.")
-    real = inside(f['path'], session.shelf.folder)
+    real = inside(f['path'], session.shelf.folder) or drawn(f['path'])
     if real != f['path'] or not os.path.isfile(real): raise Refused(403, f"{f['name']} now points somewhere else, so Koi won’t open it.")
     return Path(real), f['kind']
 
@@ -144,11 +152,11 @@ COORDINATOR = re.compile(r'^The coordinator sent a message while you were workin
 
 class Story:
     """Turns transcript rows into short lines for the page."""
-    def __init__(self, sub=False, shelf=None): self.open = {}; self.shelf, self.sub, self.log, self.seen, self.done, self.stopped, self.cut = shelf, sub, [], set(), False, set(), False; self.row, self.nth, self.broke, self.began, self.start, self.ended, self.report = '', 0, False, '', None, {}, None; self.limit = self.at = None; self.heard, self.shots = [], {}  # at: when it last did something. limit: the usage limit this conversation ends with. heard: what you said, also what isn't shown. shots: where its pictures are
+    def __init__(self, sub=False, shelf=None): self.open, self.tests, self.behind = {}, {}, {}; self.shelf, self.sub, self.log, self.seen, self.done, self.stopped, self.cut = shelf, sub, [], set(), False, set(), False; self.row, self.nth, self.broke, self.began, self.start, self.ended, self.report = '', 0, False, '', None, {}, None; self.limit = self.at = None; self.heard, self.shots, self.time = [], {}, None  # time: of the row that is read now. at: when it last did something. limit: the usage limit this conversation ends with. heard: what you said, also what isn't shown. shots: where its pictures are
 
     def put(self, **line):
         """n names the line, and is the same again after the helper restarts, so the page can keep your place."""
-        self.nth += 1; self.log.append({'n': f'{self.row}.{self.nth}', **line}); del self.log[:-LOG]; return self.log[-1]
+        self.nth += 1; self.log.append({'n': f'{self.row}.{self.nth}', **({'at': int(self.time * 1000)} if self.time else {}), **line}); del self.log[:-LOG]; return self.log[-1]
 
     def add(self, kind, text):
         text = str(text).strip()
@@ -174,7 +182,7 @@ class Story:
         for sub, status in ENDED.findall(text if isinstance(text, str) else ''): self.ended[sub] = status, str(row.get('timestamp') or '')
 
     def feed(self, row):
-        kind, origin = row.get('type'), (row.get('origin') or {}).get('kind'); self.row, self.nth = str(row.get('uuid') or self.row)[:13], 0 if row.get('uuid') else self.nth
+        kind, origin = row.get('type'), (row.get('origin') or {}).get('kind'); self.row, self.nth = str(row.get('uuid') or self.row)[:13], 0 if row.get('uuid') else self.nth; self.time = message.when(row)
         if kind == 'attachment':
             a = row.get('attachment') or {}
             if (a.get('origin') or {}).get('kind') == 'task-notification': self.note(a.get('prompt'), row)
@@ -184,6 +192,8 @@ class Story:
         if kind == 'assistant': self.at = message.when(row) or self.at
         if kind == 'user':
             done = row.get('toolUseResult'); [self.open.pop(b.get('tool_use_id'), None) for b in (content if isinstance(content, list) else ()) if isinstance(b, dict) and b.get('type') == 'tool_result']
+            for b in content if isinstance(content, list) else ():
+                if isinstance(b, dict) and b.get('type') == 'tool_result' and (began := self.tests.pop(b.get('tool_use_id'), None)) and isinstance(done, dict) and done.get('backgroundTaskId'): self.behind[done['backgroundTaskId']] = began
             if isinstance(done, dict) and str(done.get('message', '')).startswith('Successfully stopped task'): self.stopped.add(done.get('task_id'))
             if isinstance(done, dict) and done.get('type') == 'create' and done.get('filePath') and self.shelf: self.file(self.shelf.made(str(done['filePath'])))
             if isinstance(done, dict) and isinstance(done.get('answers'), dict) and done['answers']:
@@ -193,7 +203,7 @@ class Story:
             if isinstance(content, list): content = '\n'.join(b.get('text', '') for b in content if isinstance(b, dict) and b.get('type') == 'text')
             if not isinstance(content, str) or not content.strip() and not shots: return
             if origin == 'task-notification': self.note(content, row)
-            self.open.clear(); self.at = message.when(row) or self.at; self.done = self.cut = self.broke = False; self.began, self.start = str(row.get('timestamp') or ''), row.get('uuid')
+            self.open.clear(); self.tests.clear(); self.at = message.when(row) or self.at; self.done = self.cut = self.broke = False; self.began, self.start = str(row.get('timestamp') or ''), row.get('uuid')
             if content.startswith('[Request interrupted'): self.done = self.cut = True; self.add('step', 'You stopped this task')
             elif origin == 'coordinator':
                 m = COORDINATOR.match(content); text = (m[1] if m else content).strip(); self.request({'text': text, 'raw': text, 'pictures': 0, 'command': False, 'at': message.when(row)}, row)
@@ -211,8 +221,16 @@ class Story:
                     for f in self.shelf.mentioned(str(b.get('text', ''))) if self.shelf else (): self.file(f)
                 elif b.get('type') == 'tool_use' and b.get('name') == 'SubagentHandback' and self.sub:
                     if b.get('id') not in self.seen: self.seen.add(b.get('id')); self.report = b.get('id'); self.add('bot', (b.get('input') or {}).get('message') or 'Handed in its report')
-                elif b.get('type') == 'tool_use' and b.get('id') not in self.seen: self.seen.add(b.get('id')); self.open[b.get('id')] = str(b.get('name')), b.get('input') if isinstance(b.get('input'), dict) else {}; self.add('step', step_text(str(b.get('name')), b.get('input') or {}))
+                elif b.get('type') == 'tool_use' and b.get('id') not in self.seen: self.seen.add(b.get('id')); self.open[b.get('id')] = str(b.get('name')), b.get('input') if isinstance(b.get('input'), dict) else {}; self.tries(b, row); self.add('step', step_text(str(b.get('name')), b.get('input') or {}))
             self.done, self.broke = row['message'].get('stop_reason') == 'end_turn', row.get('isApiErrorMessage') is True
+
+    def tries(self, block, row):
+        if block.get('name') == 'Bash' and isinstance(block.get('input'), dict) and results.is_test(block['input']): self.tests[block.get('id')] = int((message.when(row) or time.time()) * 1000)
+
+    def testing(self, status):
+        """Since when it runs tests, or None: in front while it works, or behind it while it waits for them."""
+        live = self.tests.values() if status == 'busy' else [t for id, t in self.behind.items() if id not in self.ended and id not in self.stopped] if status == 'shell' else ()
+        return min(live, default=None)
 
     def latest(self, fallback=''):
         """The newest step since the last request, or the request itself."""
@@ -305,7 +323,7 @@ class Session:
     def agent(self):
         for f in self.shelf.arrived(): self.story.file(f)
         i = self.info; folder = str(i.get('cwd') or ''); step = max((s.at for s in (self.story, *(s.story for s in self.subs.values())) if s.at), default=None); subs = [v for s in self.subs.values() if (v := s.view(s.id in self.story.stopped, self.story.ended.get(s.id, (None, '')))) and not self.is_hidden(v)]
-        return {'id': self.id, 'name': i.get('name') or os.path.basename(folder) or 'Agent', 'folder': folder, 'state': STATES.get(i.get('status')) or ('work' if self.story.log and not self.story.done else 'rest'), 'background': i.get('status') == 'shell', 'since': int(i.get('statusUpdatedAt') or i.get('startedAt') or 0), 'step': step and int(step * 1000),
+        return {'id': self.id, 'name': i.get('name') or os.path.basename(folder) or 'Agent', 'folder': folder, 'state': STATES.get(i.get('status')) or ('work' if self.story.log and not self.story.done else 'rest'), 'background': i.get('status') == 'shell', 'testing': self.story.testing(i.get('status')), 'since': int(i.get('statusUpdatedAt') or i.get('startedAt') or 0), 'step': step and int(step * 1000),
                 'doing': self.story.latest(), 'asked': self.asked or None, 'kind': None, 'done': False, 'steps': len(self.story.seen), 'files': self.shelf.view(), 'subs': sorted(subs, key=sub_order)[:SUBS], 'log': self.story.log}
 
 
@@ -365,6 +383,10 @@ def clean_env():
     return {k: v for k, v in os.environ.items() if k not in ('TMUX', 'TMUX_PANE', 'CLAUDECODE') and not k.startswith('CLAUDE_CODE_')}
 
 
+# Where an agent was started. tmux knows that itself only since 3.3, and Ubuntu 22.04, which many people have inside Windows, brings 3.2. There Koi's own note says it, or for an agent from an older Koi the folder it is in now.
+STARTED_IN = '#{?pane_start_path,#{pane_start_path},#{?@koi_folder,#{@koi_folder},#{pane_current_path}}}'
+
+
 class Tmux:
     def __init__(self, folder, system):
         self.sock, self.conf, self.system = folder / 'tmux.sock', folder / 'tmux.conf', system
@@ -379,14 +401,14 @@ class Tmux:
 
     def start(self, folder, argv, kind='', title='', conversation='', name=None, copy='', base=''):
         name = name or 'koi-' + secrets.token_hex(3); names = ' '.join(k for k in clean_env() if re.fullmatch(r'[A-Za-z_]\w*', k))
-        *argv, title = [a[:-1] + '\\;' if a.endswith(';') else a for a in (*argv, title)]  # tmux reads a closing ; as "next command"
-        done = self.run('start-server', ';', 'set-option', '-g', 'update-environment', names, ';', 'new-session', '-d', '-s', name, '-x', '180', '-y', '50', '-c', str(folder), *argv, ';', 'set-option', '-t', f'={name}:', '@koi_kind', kind, ';', 'set-option', '-t', f'={name}:', '@koi_name', title, ';', 'set-option', '-t', f'={name}:', '@koi_tells', '1', ';', 'set-option', '-t', f'={name}:', '@koi_counts', '1', ';', 'set-option', '-t', f'={name}:', '@koi_conversation', conversation, ';', 'set-option', '-t', f'={name}:', '@koi_base', base, *((';', 'set-option', '-t', f'={name}:', '@koi_copy', copy, ';', 'set-option', '-w', '-t', f'={name}:', 'remain-on-exit', 'on') if copy else ()), own=self.own_scope())  # tells: it has the hooks that say when it closes
+        *argv, title, place = [a[:-1] + '\\;' if a.endswith(';') else a for a in (*argv, title, str(folder))]  # tmux reads a closing ; as "next command"
+        done = self.run('start-server', ';', 'set-option', '-g', 'update-environment', names, ';', 'new-session', '-d', '-s', name, '-x', '180', '-y', '50', '-c', place.replace('#', '##'), *argv, ';', 'set-option', '-t', f'={name}:', '@koi_folder', place, ';', 'set-option', '-t', f'={name}:', '@koi_kind', kind, ';', 'set-option', '-t', f'={name}:', '@koi_name', title, ';', 'set-option', '-t', f'={name}:', '@koi_tells', '1', ';', 'set-option', '-t', f'={name}:', '@koi_counts', '1', ';', 'set-option', '-t', f'={name}:', '@koi_conversation', conversation, ';', 'set-option', '-t', f'={name}:', '@koi_base', base, *((';', 'set-option', '-t', f'={name}:', '@koi_copy', copy, ';', 'set-option', '-w', '-t', f'={name}:', 'remain-on-exit', 'on') if copy else ()), own=self.own_scope())  # tells: it has the hooks that say when it closes
         if done.returncode: raise Refused(500, f'The agent didn’t start: {done.stderr.strip() or "tmux failed"}')
         return name
 
     def panes(self):
         out = {}
-        for line in self.run('list-panes', '-a', '-F', '#{pane_pid}\t#{session_name}\t#{session_created}\t#{@koi_kind}\t#{@koi_done}\t#{@koi_name}\t#{@koi_conversation}\t#{@koi_tells}\t#{@koi_counts}\t#{@koi_copy}\t#{@koi_base}\t#{pane_dead}\t#{pane_start_path}').stdout.splitlines():
+        for line in self.run('list-panes', '-a', '-F', '#{pane_pid}\t#{session_name}\t#{session_created}\t#{@koi_kind}\t#{@koi_done}\t#{@koi_name}\t#{@koi_conversation}\t#{@koi_tells}\t#{@koi_counts}\t#{@koi_copy}\t#{@koi_base}\t#{pane_dead}\t' + STARTED_IN).stdout.splitlines():
             pid, name, born, kind, done, title, conversation, tells, counts, copy, base, dead, folder = line.split('\t', 12)
             if name.startswith('koi-'): out[int(pid) if pid else -1 - len(out)] = {'name': name, 'since': int(born) * 1000, 'kind': kind or None, 'done': bool(done), 'title': title, 'conversation': conversation, 'tells': bool(tells), 'counts': bool(counts), 'copy': copy or None, 'base': base or None, 'dead': dead == '1', 'folder': folder}
         return out
@@ -426,7 +448,7 @@ class Koi(asks.Asks, talk.Talk, limit.Sleep, old.Old, complete.Complete, account
     def __init__(self, home, folder, claude=('claude',)):
         self.home, self.folder, self.claude, self.user = Path(home), Path(folder), list(claude), Path.home().resolve(); self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.system = system.here(); self.tmux, self.sessions, self.asks, self.over, self.known, self.tells, self.lock = Tmux(self.folder, self.system), {}, {}, {}, {}, set(), threading.RLock()
-        self.rules, self.restarts = rules.Rules(self, Refused), restart.Restarts(self, Refused, scan, alive); self.projects, self.writer = project.Projects(self), writer.Writer(self); self.reviews, self.starts = reviewing.Reviewing(self), copies.Starts(self); self.finishing = finishing.Finishing(self); self.usage = usage.Usage(self.folder); self.models_of = models.Models(self)
+        self.rules, self.restarts = rules.Rules(self, Refused), restart.Restarts(self, Refused, scan, lambda pid: not self.system.gone(pid)); self.projects, self.writer = project.Projects(self), writer.Writer(self); self.reviews, self.starts = reviewing.Reviewing(self), copies.Starts(self); self.finishing = finishing.Finishing(self); self.usage = usage.Usage(self.folder); self.models_of = models.Models(self)
         try: self.removed = {str(k): v for k, v in json.loads((self.folder / 'removed.json').read_text()).items()}
         except (OSError, ValueError, AttributeError): self.removed = {}
         self.set_table(); self.set_shelf(); self.set_names(); self.set_door()
@@ -804,7 +826,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             case ['rules', 'old', 'text']: return self.reply(200, koi.rules.old_text(body.get('which'), body.get('project'), body.get('id')))
             case ['account', 'login']: return self.reply(201, koi.login_open())
             case ['agents' | 'projects', *_] if found := koi.reviews.post(path, body) or koi.finishing.post(path, body): return self.reply(*found)
-            case ['projects', *rest]: return self.reply(*koi.projects.post(rest, body))
+            case ['projects', *rest]:
+                status, said = koi.projects.post(rest, body); [self.server.feed.alerts.closing(i) for i in said.get('removed', ())]; return self.reply(status, said)
             case ['github', 'login']: return self.reply(201, koi.projects.github.login())
             case ['agents', i, 'mode' | 'restart' | 'subs'] if koi.projects.drafts.planner(i): raise Refused(409, 'This agent only plans. It can’t do that.')
             case ['agents', i, 'mode' | 'model' | 'restart' | 'subs' | 'send', *_] if koi.writer.works(i): raise Refused(409, 'This agent only reads the project for your rules. It can’t do that.')
@@ -827,7 +850,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             case ['agents', i, 'done']: koi.finish(i, body.get('done') is True); return self.reply(200)
             case ['agents', i, 'stop']: return self.reply(200, koi.stop(i))
             case ['agents', i, 'restart']: koi.restarts.restart(i); return self.reply(200)
-            case ['agents', i, 'remove']: koi.projects.let_go(koi.remove(i), body.get('tasks'), body.get('project')); self.server.feed.alerts.closing(i); return self.reply(200)
+            case ['agents', i, 'remove']: koi.projects.remove_with(i, body.get('tasks')) if body.get('only') is True else koi.projects.let_go(koi.remove(i), body.get('tasks'), body.get('project')); self.server.feed.alerts.closing(i); return self.reply(200)
             case ['agents', i, 'subs']: koi.add_sub(i, body.get('task'), body.get('type')); return self.reply(202)
             case ['agents', i, 'subs', s, 'send']: return self.reply(202, koi.send_sub(i, s, body.get('text'), body.get('id')))
             case ['agents', i, 'subs', s, 'remove']: koi.remove_sub(i, s); return self.reply(200)

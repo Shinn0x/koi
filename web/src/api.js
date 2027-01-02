@@ -8,10 +8,11 @@ export async function call(method, path, body = {}, more) {
 
 /* live updates. down(reason) runs when they stop, down(null) when they are back */
 export function connect({ all, agent, gone, down, ...more }) {
-  let tries = 0;
-  (function open() {
-    const es = new EventSource('/api/events'), on = (kind, f) => es.addEventListener(kind, e => f(JSON.parse(e.data)));
+  let tries = 0, now, later;
+  function open() {
+    clearTimeout(later); const es = now = new EventSource('/api/events'), on = (kind, f) => es.addEventListener(kind, e => f(JSON.parse(e.data)));
     on('all', list => { tries = 0; down(null); all(list); }); on('agent', agent); on('gone', gone); for (const [k, f] of Object.entries(more)) on(k, f);
-    es.onerror = async () => { es.close(); const why = await call('GET', '/folders').then(() => null, e => e); down(why?.status === 401 ? 'key' : 'away'); setTimeout(open, Math.min(8000, 800 * 2 ** tries++)); };
-  })();
+    es.onerror = async () => { es.close(); const why = await call('GET', '/folders').then(() => null, e => e); if (es !== now) return; down(why?.status === 401 ? 'key' : 'away'); later = setTimeout(open, Math.min(8000, 800 * 2 ** tries++)); };
+  }
+  open(); return () => { now.close(); open(); }; // asks for everything once more
 }

@@ -164,8 +164,13 @@ class Through(unittest.TestCase):
     def pid(self, i): return next(p for p, x in self.k.tmux.panes().items() if x['name'] == i)
     def test_restart_keeps_the_conversation_and_the_place(self):
         i = self.k.start(self.h.work, 'hello', 'game'); self.in_state(i, 'rest'); self.k.finish(i, True); sid = self.k.session(i).sid; was = self.pid(i); self.assertEqual(self.call('POST', f'/agents/{i}/restart', {})[0], 200)
-        a = self.in_state(i, 'rest'); self.assertNotEqual(self.pid(i), was); self.assertFalse(koi.alive(was)); self.assertEqual((self.k.session(i).sid, a['kind'], a['done'], a['folder'], a['managed']), (sid, 'game', True, str(self.h.work.resolve()), True)); self.assertEqual(self.said(i)[0], 'hello'); self.k.send(i, 'still there?'); self.until(lambda: 'still there?' in self.said(i)); self.assertEqual(len(self.k.agents()), 1)
+        a = self.in_state(i, 'rest'); self.assertNotEqual(self.pid(i), was); self.assertTrue(self.k.system.gone(was)); self.assertEqual((self.k.session(i).sid, a['kind'], a['done'], a['folder'], a['managed']), (sid, 'game', True, str(self.h.work.resolve()), True)); self.assertEqual(self.said(i)[0], 'hello'); self.k.send(i, 'still there?'); self.until(lambda: 'still there?' in self.said(i)); self.assertEqual(len(self.k.agents()), 1)
         self.k.send(i, 'bye'); self.until(lambda: self.get(i) is None)
+    def test_a_program_that_ended_but_is_still_on_the_list_counts_as_closed(self):
+        """tmux 3.2, the one in Ubuntu 22.04, sometimes never looks at a program that ended. Then it stays on the list as a zombie."""
+        p = subprocess.Popen(['true']); self.addCleanup(p.wait); self.until(lambda: self.k.system.left(p.pid)); r = self.k.restarts; r.leave = 1
+        with mock.patch.object(r, 'pane', lambda name: (p.pid, True)): r.gone('koi-x', p.pid)
+        with mock.patch.object(r, 'pane', lambda name: (os.getpid(), True)), self.assertRaises(koi.Refused): r.gone('koi-x', os.getpid())
     def test_a_restart_brings_the_usage_numbers(self):
         i = self.start('hi'); self.in_state(i, 'rest'); self.assertTrue(self.get(i)['counts']); self.k.tmux.run('set-option', '-u', '-t', f'={i}:', '@koi_counts'); self.assertFalse(self.get(i)['counts'], 'one from before'); self.k.restarts.restart(i); self.in_state(i, 'rest'); self.assertTrue(self.get(i)['counts'])
     def test_restart_without_a_conversation(self): i = self.start(); was = self.pid(i); self.k.restarts.restart(i); self.in_state(i, 'rest'); self.assertNotEqual(self.pid(i), was)

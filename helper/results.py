@@ -31,6 +31,11 @@ def test_part(command):
     return all[at][1], at == len(all) - 1 and all[at][0] not in ('|', '||', '&')
 
 
+def is_test(args):
+    """Whether this command runs tests, by the command itself or by what Claude wrote about it: “Run all page tests”."""
+    return bool(test_part(str(args.get('command') or '')) or re.match(r'(re-?)?run(s|ning)?\b[^.,;]*\btests?\b', str(args.get('description') or ''), re.I))
+
+
 def add(pairs): pairs = list(pairs); return sum(int(a) for a in pairs) if pairs else None
 
 

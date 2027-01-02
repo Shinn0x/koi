@@ -1,4 +1,5 @@
 /* What you sent: one bubble for each message, from the moment you press Enter until it stands in the conversation. This page gives each message an id and the helper knows it too, so it never shows twice, in any tab, and Retry never sends twice. */
+import { timeOf } from './sheet.js';
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }, refOf = id => id.split('.')[0];
 const NOWHERE = 'Koi didn’t answer, so it may not have arrived. Retry looks first.', NEVER = 'Koi never got it.';
 
@@ -45,7 +46,7 @@ export function outbox({ call, agents, kept, open, toast, show, paint, away, cha
   const give = (a, m) => m.pics.map((id, i) => ({ id, name:'Picture', src:drawn.get(m.id)?.[i] ?? urlOf(a, refOf(id)) }));
   /* a bubble. a, k: whose conversation it is in */
   function bubble(e, a, k) {
-    const li = el('li', 'you'), m = e.m, o = k ?? a; if (e.pics?.length) li.append(shots(a, e)); if (e.t) li.append(el('span', 'words', e.t)); if (!m) return li;
+    const li = el('li', 'you'), m = e.m, o = k ?? a; if (e.pics?.length) li.append(shots(a, e)); if (e.t) li.append(el('span', 'words', e.t)); if (!m) { if (e.at) li.append(timeOf(e.at)); return li; }
     if (m.state === 'sending' || m.state === 'sent') { li.append(el('small', 'note', m.state === 'sending' ? 'Sending…' : `Sent${m.why ? `. ${m.why}` : ''}`)); return li; }
     li.classList.add('bad'); if (m.state === 'unsure') li.classList.add('maybe'); const row = el('div', 'acts'), but = (t, c, f) => { const b = el('button', 'btn ' + c, t); b.type = 'button'; b.onclick = f; row.append(b); return b; }; li.append(el('small', 'note', `${m.state === 'failed' ? 'Failed' : 'Not sure'}. ${m.why}`), row);
     but(m.known && m.state === 'unsure' ? 'Send again' : 'Retry', 'retry', () => { send(a, k, m.t, give(a, m), m.id); edit(null); }); but('Edit', 'edit', async e => { e.currentTarget.disabled = true; if (await drop(a, o, m)) edit(a, m.t, give(a, m)); paint(); });

@@ -1,4 +1,4 @@
-import json, os, sys, tempfile, threading, time, unittest
+import re, json, os, sys, tempfile, threading, time, unittest
 from unittest import mock
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / 'helper'))
@@ -98,6 +98,15 @@ class Control(unittest.TestCase):
     def trust(self): (self.h.home / 'ask-trust').touch(); i = self.k.start(self.h.work, 'hi'); return i, self.until(lambda: (a := self.get(i)) and a['ask'] and a)
     def test_trust_question_is_shown_and_left_alone(self):
         i, a = self.trust(); self.assertEqual((a['state'], a['ask']['kind'], a['ask']['detail'], a['folder']), ('need', 'trust', str(self.h.work.resolve()), str(self.h.work.resolve()))); self.refused(409, self.k.send, i, 'hello'); self.refused(409, self.k.stop, i); time.sleep(.3); self.assertEqual(next(self.h.home.glob('keys-*')).read_bytes(), b'')
+    def test_the_folder_is_known_with_an_old_tmux(self):
+        """tmux before 3.3, as in Ubuntu 22.04, can't say where a pane began. Without the folder nobody knows what they would trust."""
+        i, _ = self.trust(); run = self.k.tmux.run; here = str(self.h.work.resolve())
+        def old(*args, **more): return run(*[re.sub(r'pane_start_path', 'no_such_word', x) for x in args], **more)
+        with mock.patch.object(self.k.tmux, 'run', old):
+            self.assertEqual((self.get(i)['ask']['detail'], self.get(i)['folder']), (here, here))
+            run('set-option', '-u', '-t', f'={i}:', '@koi_folder'); self.assertEqual(self.get(i)['ask']['detail'], here)  # started by an older Koi
+    def test_a_folder_with_an_odd_name(self):
+        (self.h.home / 'ask-trust').touch(); at = self.h.work / 'a, #{pane_pid} b;'; at.mkdir(); self.k.allow(str(at.resolve())); i = self.k.start(at, 'hi'); self.assertEqual(self.until(lambda: (a := self.get(i)) and a['ask'] and a)['ask']['detail'], str(at.resolve()))
     def test_trust_yes(self): i, a = self.trust(); self.k.answer(i, a['ask']['id'], True); self.in_state(i, 'rest'); self.assertEqual(self.said(i), ['hi'])
     def test_trust_yes_from_two_windows_presses_enter_once(self):
         i, a = self.trust(); key = self.k.tmux.key; enters = []; errors = []
@@ -110,6 +119,7 @@ class Control(unittest.TestCase):
     def test_trust_no(self): i, a = self.trust(); self.k.answer(i, a['ask']['id'], False); self.until(lambda: self.get(i) is None)
 
     def test_agents_ask_through_the_installed_command(self):
+        mine = os.environ.pop('KOI_BIN', None); self.addCleanup(lambda: mine is None or os.environ.update(KOI_BIN=mine))  # set when Koi itself runs these tests
         said = lambda: json.loads(Path(self.k.hooks()).read_text())['hooks']['PermissionRequest'][0]['hooks'][0]['command']; self.assertTrue(said().endswith('koi.py hook')); os.environ['KOI_BIN'] = '/my home/bin/koi'; self.addCleanup(os.environ.pop, 'KOI_BIN'); self.assertEqual(said(), "'/my home/bin/koi' hook")
     def test_new_helper_finds_running_agents(self): i = self.start(); again = koi.Koi(self.h.home, self.dir, claude=FAKE); self.assertEqual([(a['id'], a['managed']) for a in again.agents()], [(i, True)]); self.assertEqual(again.folders()[0]['path'], str(self.h.work.resolve()))
     def test_agent_that_leaves_is_gone(self): i = self.start(); self.k.send(i, 'bye'); self.until(lambda: self.get(i) is None)

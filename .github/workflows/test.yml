@@ -13,16 +13,18 @@ jobs:
         os: [ubuntu-latest, macos-latest]
         part: [rest]
         include:  # the page tests draw in 3D without a graphics card, so they share the work. On a Mac only a few run, because those computers cost ten times as much
+          - { os: ubuntu-22.04, part: rest }  # the tmux that many people have inside Windows, 3.2
+          - { os: ubuntu-latest, part: page cards }
           - { os: ubuntu-latest, part: page page browser terminal usage }
           - { os: ubuntu-latest, part: page panel old quick board }
           - { os: ubuntu-latest, part: page garden finish start rules }
           - { os: ubuntu-latest, part: page review fresh alerts }
           - { os: ubuntu-latest, part: page talk double arrive extra }
-          - { os: ubuntu-latest, part: page about answer hello clicks }
+          - { os: ubuntu-latest, part: page about answer hello clicks drawings }
           - { os: ubuntu-latest, part: page move }
           - { os: ubuntu-latest, part: page world }
           - { os: ubuntu-latest, part: page marks }
-          - { os: macos-latest, part: page browser terminal board }
+          - { os: macos-latest, part: page browser terminal board cards }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -44,5 +46,45 @@ jobs:
         timeout-minutes: 12
         env: { PAGES: 1 }
       - run: tests/real_install.sh
-        if: always() && matrix.part == 'rest'
+        if: ${{ !cancelled() && matrix.part == 'rest' }}
         timeout-minutes: 3
+  # Koi the way people have it on Windows: inside WSL 2 with a normal Ubuntu, and the page in a real Chrome window on Windows. First the released 1.1.0, then an update to this version.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env: { WSLENV: 'GITHUB_ACTIONS/u:CI/u', WSL_UTF8: 1 }
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: cd web; npm ci --no-audit --no-fund; node build.mjs
+      - name: Ubuntu 22.04 in WSL 2
+        run: wsl --install -d Ubuntu-22.04 --no-launch; wsl -d Ubuntu-22.04 -u root -- sh tests/windows_setup.sh
+        timeout-minutes: 8
+      - name: A larger screen, and a recorder
+        run: Set-DisplayResolution -Width 1600 -Height 900 -Force; choco install ffmpeg -y --no-progress | Select-Object -Last 3
+        timeout-minutes: 4
+      - name: The fault of Koi 1.1.0, recorded
+        run: |
+          wsl -d Ubuntu-22.04 -u me -- bash -lc 'cd /tmp && curl -fsSL https://github.com/Shinn0x/koi/releases/download/v1.1.0/install.sh -o old.sh && sh old.sh && ~/.local/bin/koi up | sed s/key=.*/key=.../'
+          node tests/windows.mjs old pictures
+        timeout-minutes: 6
+      - name: The same question after the update, recorded
+        if: ${{ !cancelled() }}
+        run: |
+          wsl -d Ubuntu-22.04 -u me -- bash -lc 'cd ~/koi && python3 helper/pack.py >/tmp/new.sh && sh /tmp/new.sh && ~/.local/bin/koi up | sed s/key=.*/key=.../ && ~/.local/bin/koi ls'
+          node tests/windows.mjs new pictures
+        timeout-minutes: 8
+      - name: Every card, in the Chrome of Windows
+        if: ${{ !cancelled() }}
+        run: wsl -d Ubuntu-22.04 -u me -- sh tests/windows_cards.sh
+        timeout-minutes: 15
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: windows-recording, path: pictures, retention-days: 7 }

@@ -153,6 +153,7 @@ class Install(Computer):
     # ---- the packer
     def test_packing_twice_gives_the_same_file(self): a = self.installer(); time.sleep(1.1); [os.utime(p) for p in self.src.rglob('*')]; self.assertEqual(a, self.installer()); self.assertLess(len(a), 400000)
     def test_the_page_must_be_built_first(self): shutil.rmtree(self.src / 'web/dist'); r = self.pack(); self.assertEqual((r.returncode, r.stdout), (1, '')); self.assertIn('node web/build.mjs', r.stderr)
+    def test_says_when_the_image_comes_from_the_surroundings(self): r = self.pack(KOI_IMAGE='someone/their-koi'); self.assertEqual(r.returncode, 0); self.assertIn('updates will come from the Docker image someone/their-koi', r.stderr); self.assertEqual(self.pack('--image', 'someone/their-koi').stderr, '')
     def test_images(self):
         out = self.installer('--image', 'someone/their-koi:2'); self.assertIn("from='image someone/their-koi:2'", out); self.assertEqual(self.pack(KOI_IMAGE='someone/their-koi:2').stdout, out); r = self.pack(KOI_IMAGE="x'; rm"); self.assertNotEqual(r.returncode, 0); self.assertEqual(r.stdout, ''); self.assertNotEqual(self.pack('--what').returncode, 0)
         r = subprocess.run([sys.executable, str(self.src / 'helper/page.py'), 'install'], capture_output=True, text=True, env={**os.environ, 'KOI_IMAGE': 'someone/their-koi:2'}); self.assertEqual((r.returncode, r.stdout), (0, out))
@@ -160,6 +161,7 @@ class Install(Computer):
 class Image(unittest.TestCase):
     def test_docker_gets_every_file_the_page_is_built_from(self):
         lets = [l[1:] for l in (ROOT / '.dockerignore').read_text().splitlines() if l.startswith('!')]; build = (ROOT / 'web/build.mjs').read_text(); named = {f for f in re.findall(r"'([\w./-]+\.(?:css|html|svg|js))'", build) if not f.startswith(('dist/', 'extra/', 'node_modules/')) and f[0] != '.'} | {'build.mjs', 'package.json', 'package-lock.json'}
+        self.assertIn('LICENSE', lets); self.assertIn('\nCOPY LICENSE /LICENSE\n', (ROOT / 'Dockerfile').read_text())  # build.mjs reads it one folder up
         self.assertIn('review.css', named); self.assertEqual([f for f in sorted(named) if not any(fnmatch.fnmatch(f'web/{f}', l) for l in lets)], [])
 
 if __name__ == '__main__': unittest.main()

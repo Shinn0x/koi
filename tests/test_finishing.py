@@ -39,7 +39,7 @@ class Case(test_copies.Case):
 class Checks(Case):
     def test_all_five_from_not_known_to_fine(self):
         self.assertEqual(self.signs(), {'tasks': 'huh', 'tests': 'huh', 'secrets': 'huh', 'readme': 'ok', 'committed': 'ok'}); v = self.all_fine(); self.assertEqual({c['is'] for c in v['checks']}, {'ok'}, v); self.assertIsNone(v['why'])
-        self.assertEqual([d['now'] for k, d in self.heard if k == 'check'][-3:], ['tests', 'secrets', None]); self.assertTrue(any(k == 'runState' and d['kind'] == 'test' for k, d in self.heard)); self.put(self.at, {'cart.js': 'b\n'}); self.assertEqual(self.signs(), {'tasks': 'ok', 'tests': 'old', 'secrets': 'old', 'readme': 'ok', 'committed': 'fix'})
+        self.until(lambda: [d['now'] for k, d in self.heard if k == 'check'][-3:] == ['tests', 'secrets', None]); self.assertTrue(any(k == 'runState' and d['kind'] == 'test' for k, d in self.heard)); self.put(self.at, {'cart.js': 'b\n'}); self.assertEqual(self.signs(), {'tasks': 'ok', 'tests': 'old', 'secrets': 'old', 'readme': 'ok', 'committed': 'fix'})
     def test_results_survive_a_restart(self): self.all_fine(); self.helper(); self.assertEqual(set(self.signs().values()), {'ok'})
     def test_only_one_check_at_a_time_and_stop(self):
         self.command('echo x >>"$HOME/count"; sleep 30'); self.ask(f'{self.base()}/check', 202); self.ask(f'{self.base()}/check', 202); self.until(lambda: (self.user / 'count').exists()); self.assertEqual(self.view()['now'], 'tests'); began = time.time(); self.ask(f'{self.base()}/check/stop'); self.done(); self.assertLess(time.time() - began, 8 * SLOW)

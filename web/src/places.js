@@ -2,6 +2,12 @@
 import { count } from './words.js';
 export const base = f => String(f).split(/[\\/]/).filter(Boolean).pop() ?? f;
 export const doneOf = p => p.tasks.filter(t => t.col === 'done').length;
+/* whether a task is, was or will be done by this agent */
+export const isBy = (a, w) => !!w && (w.id === a.sid || !!a.conversation && w.sid === a.conversation);
+/* whether an agent has a task besides these, in any project */
+export const hasMore = (projects, a, but) => (projects ?? []).some(p => p.tasks.some(t => !but.includes(t.id) && (isBy(a, t.agent) || isBy(a, t.wait))));
+/* not finished: it works, asks, starts, or sleeps until a usage limit is over */
+export const still = a => a.state !== 'rest' || !!a.asleep?.wakes;
 /* a project has tasks to show when some are saved, or when Koi has to say what is wrong with them */
 export const has = g => !!g?.project && (g.project.tasks.length > 0 || !!g.project.trouble);
 export function places(projects, agents) {

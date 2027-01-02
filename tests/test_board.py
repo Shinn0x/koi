@@ -107,6 +107,9 @@ class Tasks(Desk):
 
     def test_moves_to_review_when_finished(self):
         self.words(); t = self.begun('nap'); self.until(lambda: self.task(t)['agent']['state'] == 'work'); now = self.in_col(t, 'review'); self.assertEqual((now['turns'], now['note'], now['agent']['state']), (1, 'ok', 'rest'))
+    def test_not_finished_while_its_tests_run(self):
+        t = self.begun('Quick'); self.in_col(t, 'review'); a = next(a for a in self.k.agents() if a['id'] == self.agent(t)); who = {**self.task(t)['agent'], 'mark': None}; doing = {'col': 'doing', 'turns': 0, 'note': '', 'agent': who}
+        self.assertNotIn('col', self.p.step(doing, who, {**a, 'testing': 1})[1]); self.assertEqual(self.p.step(doing, who, {**a, 'testing': None})[1]['col'], 'review')
     def test_a_turn_shorter_than_a_second(self): t = self.begun('Quick'); self.assertEqual(self.in_col(t, 'review')['turns'], 1)
     def test_with_no_page_open(self): t = self.begun('nap'); self.assertTrue(self.p.waiting() or self.task(t)['col'] == 'review'); self.until(lambda: self.p.boards.get(self.id)[0]['tasks'][-1]['col'] == 'review'); self.assertFalse(self.server.feed.pages); self.assertFalse(self.p.waiting()); self.assertEqual(self.task(t)['col'], 'review')
     def test_finished_while_the_helper_was_away(self): self.words(); t = self.begun('nap'); self.halt(); time.sleep(1.2); self.helper(); self.in_col(t, 'review')
@@ -203,6 +206,31 @@ class Tasks(Desk):
         self.p.let_go(a, [new], self.id); self.assertNotIn(self.id, [p['id'] for p in self.everything()['projects']]); self.assertTrue(self.at.is_dir()); self.assertTrue(list((self.p.boards.folder / 'forgotten').glob(f'{self.id}.*')), 'put aside, not deleted')
     def test_taking_the_project_along_leaves_work_alone(self):
         self.words(); t = self.begun('Quick'); self.in_col(t, 'review'); a = self.get(self.agent(t)); w = self.new('work'); self.do(w, 'start', together=True, agent=None); self.in_state(self.agent(w), 'work'); self.k.remove(a['id']); self.p.let_go(a, [t, self.a, self.b, w], self.id); self.assertEqual([x['id'] for x in self.board()['tasks']], [w])
+    def test_an_agent_goes_with_its_last_task(self):
+        t = self.begun('Quick'); self.in_col(t, 'review'); i = self.agent(t); self.p.remove_with(i, [t]); self.assertEqual([x['id'] for x in self.board()['tasks']], [self.a, self.b]); self.assertIsNone(self.get(i)); self.assertTrue(self.at.is_dir()); self.no_agent(i, [self.a])
+    def test_an_agent_with_another_task_stays(self):
+        t = self.begun('Quick'); self.in_col(t, 'review'); i = self.agent(t); self.do(t, 'move', to='done'); self.do(self.a, 'start', agent=i); self.in_col(self.a, 'review')
+        self.assertIn('another task', str(self.stays(i, [self.a]))); self.assertEqual(len(self.board()['tasks']), 3, 'nothing is removed by halves'); self.p.remove_with(i, [self.a, t]); self.assertIsNone(self.get(i)); self.assertEqual([x['id'] for x in self.board()['tasks']], [self.b])
+    def test_an_agent_that_a_task_waits_for_stays(self):
+        t = self.begun('Quick'); self.in_col(t, 'review'); i = self.agent(t); self.p.set(self.id, self.a, wait={'id': i, 'sid': self.task(t)['agent']['sid'], 'name': 'Quick'}); self.p.due = []
+        with mock.patch.object(self.p, 'start', side_effect=Refused(409, 'not now')), mock.patch.object(self.p, 'go_on'): self.assertIn('another task', str(self.stays(i, [t])))
+    def test_a_working_agent_stays_with_its_task(self):
+        self.words(); t = self.begun('work'); i = self.agent(t); self.in_state(i, 'work'); self.assertIn('still working', str(self.stays(i, [t]))); self.assertEqual(len(self.board()['tasks']), 3)
+    def test_agents_go_with_their_project(self):
+        self.words(); t = self.begun('Quick'); self.in_col(t, 'review'); i = self.agent(t); free = self.k.start(self.at, 'hi'); self.in_state(free, 'rest'); unnamed = self.k.start(self.at, 'hi'); self.in_state(unnamed, 'rest'); w = self.new('work'); self.do(w, 'start', together=True, agent=None); j = self.agent(w); self.in_state(j, 'work')
+        other = self.user / 'other'; other.mkdir(); far = self.k.start(other, 'hi'); self.in_state(far, 'rest')
+        self.assertEqual(sorted(self.fine(f'{self.id}/forget', agents=[i, free, j, far, 'koi-000000', 7])['removed']), sorted([i, free]), 'not the one that works, and none from elsewhere')
+        self.assertEqual({a['id'] for a in self.k.agents()}, {unnamed, j, far}, 'the question did not name one of them'); self.assertNotIn(self.id, [p['id'] for p in self.everything()['projects']]); self.assertTrue((self.at / 'docs/PLAN.md').exists())
+    def test_an_agent_of_two_projects_stays(self):
+        t = self.begun('Quick'); self.in_col(t, 'review'); i = self.agent(t); other = self.user / 'other'; other.mkdir(); o = self.fine('open', folder='~/other')['project']['id']; mine = self.task(t)['agent']
+        self.p.boards.add('Third', self.user / 'third', None, [{'title': 'Elsewhere', 'detail': ''}], 'p-00000003'); self.p.boards.change('p-00000003', board.ANY, lambda d: d['tasks'][0].update(col='done', agent={'id': i, 'sid': mine['sid'], 'name': 'Quick', 'mark': None, 'now': False}))
+        self.assertEqual(self.fine(f'{self.id}/forget', agents=[i])['removed'], []); self.assertIsNotNone(self.get(i)); self.assertNotIn(self.id, [p['id'] for p in self.everything()['projects']]); self.assertEqual(self.fine(f'{o}/forget')['removed'], [], 'an older page names nobody')
+    def stays(self, i, tasks):
+        with self.assertRaises(Refused) as e: self.p.remove_with(i, tasks)
+        self.assertIsNotNone(self.get(i)); return e.exception
+    def no_agent(self, i, tasks):
+        with self.assertRaises(Refused): self.p.remove_with(i, tasks)
+        self.assertEqual(len(self.board()['tasks']), 2)
     def test_agents_know_their_task(self): t = self.begun('Quick'); self.in_col(t, 'review'); a = self.k.agents(); self.p.news(a); self.assertEqual((a[0]['task'], a[0]['draft']), ({'project': self.id, 'id': t, 'title': 'Quick'}, None))
 
     def test_a_moved_folder(self):

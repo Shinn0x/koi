@@ -74,9 +74,12 @@ A planning agent only plans. For it: `answer` with `yes` to its plan is 409 `App
     "tasks": [{"title": "Home page", "detail": "One big photo, one sentence and a link to the gallery."}],
     "trouble": null
   },
-  "at": 1798656399947
+  "at": 1798656399947,
+  "rev": 1798656412310
 }
 ```
+
+`rev` is higher with every change, also after a restart of the helper. An answer can arrive after newer news: keep the one with the higher `rev`.
 
 | `state` | What happens, and what the page shows |
 |---|---|
@@ -190,6 +193,10 @@ It can take a while, because your own Git hooks and signing run. Follow `step` t
   "git": true,
   "plan": true,
   "github": null,
+  "mode": null,
+  "model": null,
+  "review": "f-0123456789",
+  "archived": null,
   "trouble": null,
   "tasks": [],
   "at": 1798656399947
@@ -202,6 +209,9 @@ It can take a while, because your own Git hooks and signing run. Follow `step` t
 | `git` | The folder uses Git |
 | `plan` | The folder has a `docs/PLAN.md` |
 | `github` | `null`, or `{"url": "https://github.com/harbor-kim/harbor-prints", "owner": "harbor-kim", "name": "harbor-prints", "public": false, "sent": true}`. `sent: false`: it exists on GitHub, but it is still empty. Offer "Send again" |
+| `mode`, `model` | What its agents may do and their model, or `null`. See the end of this page |
+| `review` | Its id for the addresses in `docs/review-api.md`, or `null` |
+| `archived` | `null`, or `{"at", "commit", "summary"}` when it is in the archive. See `docs/finish-api.md` |
 | `at` | When it was made |
 
 `trouble` is `null`, or one of these. `text` is the sentence to show:
@@ -209,8 +219,8 @@ It can take a while, because your own Git hooks and signing run. Follow `step` t
 | `why` | `text` | What can be done |
 |---|---|---|
 | `earlier` | Koi opened an earlier save. The newest one was damaged. Check the last thing you changed. | Everything. `seen` takes the note away |
-| `broken` | This board can’t be opened. Its saved file is damaged. | `rebuild` (when `plan` is true), `forget`. `tasks` is `[]`. `folder` can be `null`: then `rebuild` needs one |
-| `newer` | This board was saved by a newer Koi. Update Koi to change it. | Look only |
+| `broken` | These tasks can’t be opened. Their saved file is damaged. | `rebuild` (when `plan` is true), `forget`. `tasks` is `[]`. `folder` can be `null`: then `rebuild` needs one |
+| `newer` | These tasks were saved by a newer Koi. Update Koi to change them. | Look only |
 | `moved` | There is no folder here any more. Your tasks are safe. | `find`, `forget`, and changing tasks, but not starting them |
 
 ### A task
@@ -224,6 +234,7 @@ It can take a while, because your own Git hooks and signing run. Follow `step` t
   "agent": {"id": "koi-1a2b3c", "sid": "1d12fb9e-95ed-4e97-a5d0-c253838d81e0", "name": "Price list", "state": "work", "now": true},
   "from": "8c5f0e2f6a…",
   "turns": 0,
+  "wait": null,
   "note": "",
   "at": 1798656399947
 }
@@ -235,6 +246,7 @@ It can take a while, because your own Git hooks and signing run. Follow `step` t
 | `agent` | `null` before it is started. It stays on the card when the agent leaves |
 | `from` | The commit when it was started, or `null` |
 | `turns` | How often its agent finished |
+| `wait` | `{"id", "name"}` of the agent it waits for, or `null`. Only in `todo` |
 | `note` | One line about what came out, or the last step of an agent that closed. `Changed gallery.html and 2 more files`, `Edited prices.html`. When its agent couldn't start, the task is back in `todo` and this says why |
 | `at` | When it came into this column |
 
@@ -246,12 +258,14 @@ It can take a while, because your own Git hooks and signing run. Follow `step` t
 | `work` | Working |
 | `need` | It has a question |
 | `rest` | It rests. In `review`: Finished |
+| `asleep` | A usage limit stopped it, and it goes on by itself |
+| `limit` | A usage limit stopped it, and it won't go on by itself |
 | `stopped` | You stopped it, or an error did. In `doing`: "Stopped", with **Go on** and **Back to To do** |
 | `closed` | It isn't running. In `doing`: "Its agent closed", with the same two. In `done`: "Its agent has left" |
 
 What it does right now (`doing`, `since`, `asks`) is in the agent with the same `id`. `now: false` means that this agent has another task by now.
 
-**How a task moves:** `start` brings it to `doing`. Koi moves it to `review` when its agent finished, and back to `doing` when you write to that agent. Only `move` brings it to `done`.
+**How a task moves:** `start` brings it to `doing`. Koi moves it to `review` when its agent finished and its tests have ended, and back to `doing` when you write to that agent. Only `move` brings it to `done`.
 
 ### `POST /api/projects/<id>/…`
 
@@ -261,7 +275,7 @@ Each gives 200 `{"project": {…}}` when nothing else is said.
 |---|---|---|
 | `tasks` | `{"rev", "title", "detail"}` | 201. Adds a task at the end of To do. `detail` can be empty |
 | `find` | `{"folder": "~/new/place"}` | The folder was moved |
-| `forget` | `{}` | 200 `{}`. Takes the board off the page. The project's folder and its agents stay as they are |
+| `forget` | `{"agents": ["koi-1a2b3c"]}` | 200 `{"removed": ["koi-1a2b3c"]}`. Takes the board off the page, and closes the agents named in `agents`. One that still works, or has a task in another project, stays. `removed` says who left. Without `agents`, nobody closes. The project's folder stays as it is |
 | `rebuild` | `{"folder": null}` | Only when `trouble.why` is `broken`: a new board from `docs/PLAN.md`, with every task in To do. The damaged file is kept |
 | `seen` | `{}` | Takes the `earlier` note away |
 | `adopt` | `{"rev", "agent": "koi-1a2b3c"}` | Makes a task of an agent that already works in this folder. Nothing is typed to it. `POST /api/projects/open` with `agents: true` does this for all of them |
@@ -275,8 +289,8 @@ Each gives 200 `{"project": {…}}` when nothing else is said.
 | all that change a board | 409 | (the sentence of `trouble`) | `why`: `broken` or `newer`, `project` |
 | `find`, `rebuild` | 404 | ~/x doesn’t exist. | `field: "folder"` |
 | `find`, `rebuild` | 403 | The page can use folders inside your home, but not hidden ones. | `field: "folder"` |
-| `find` | 409 | That folder already has a board. | `field: "folder"`, `project`: that one |
-| `rebuild` | 409 | This board can be opened, so Koi leaves it as it is. | |
+| `find` | 409 | That folder’s tasks are in Koi already. | `field: "folder"`, `project`: that one |
+| `rebuild` | 409 | These tasks can be opened, so Koi leaves it as it is. | |
 | `rebuild` | 409 | Koi couldn’t find tasks in docs/PLAN.md. | |
 
 ### `GET /api/projects/<id>/agents`
@@ -298,9 +312,9 @@ Who can do the next task. The page asks again when an agent or a task changed.
 | `wait` | `{"rev", "agent": "koi-1a2b3c"}` | From `todo`. The task starts by itself when this agent is free, also with no page open. `agent: null`: it doesn't wait any more. The task has `wait: {"id", "name"}` or `null`. If that agent closes, `wait` goes and `note` says why. Several tasks can wait for one agent, and begin in the order of the board |
 | `go` | `{"rev"}` | "Go on", for `stopped` and `closed` in `doing`. Opens the same conversation again |
 | `back` | `{"rev", "text": "The photos open too small"}` | "Send back", from `review`. The same agent gets the message, also when it has closed |
-| `move` | `{"rev", "to": "done"}` | `todo`, `review` or `done`. "Looks good" is `done`. `todo` takes the agent off the card |
+| `move` | `{"rev", "to": "done"}` | `todo`, `review` or `done`. "Mark done" is `done`. `todo` takes the agent off the card |
 | `order` | `{"rev", "before": "t-1a2b3c"}` | Your own order. `before` is the task that comes right after it, or `null` for the end |
-| `remove` | `{"rev"}` | The agent stays |
+| `remove` | `{"rev"}` | The agent stays. To remove both, use `POST /api/agents/<id>/remove` with `only` (`docs/api.md`) |
 | `restore` | `{"rev"}` | Undo of `remove`: the same task in the same place, with its agent. Until Koi is restarted |
 
 | Address | Status | Sentence | More |
@@ -311,6 +325,7 @@ Who can do the next task. The page asks again when an agent or a task changed.
 | `start`, `wait` | 404 | That agent has closed. | |
 | `start` | 409 | Koi couldn’t bring the newest work of your project into this agent’s copy, so it didn’t start. Choose a new agent for this task. | Nothing in the copy changed |
 | `start` | 409 | That agent isn’t free. Choose one that rests, or start a new one. | |
+| `start` | 409 | That agent is asleep because of a usage limit. Choose another one. | |
 | `start`, `go`, `back` | 404 | There is no folder here any more. Your tasks are safe. | `why: "moved"` |
 | `start` | 400 | Koi doesn’t offer that permission mode. | |
 | `start` | 400 | Koi doesn’t know that model. | |
@@ -320,6 +335,7 @@ Who can do the next task. The page asks again when an agent or a task changed.
 | `back` | 409 | This task isn’t in Review any more. | `project` |
 | `back`, `go` | 409 | Its agent works on Order form now. Wait until that is finished. | |
 | `move`, `remove` | 409 | Its agent is still working. Stop it first. | `why: "working"` |
+| `move`, `remove` | 409 | Its agent is asleep and goes on later. Choose “Don’t continue” first. | `why: "asleep"` |
 | `move` | 400 | Koi doesn’t know that column. | |
 | `move` | 409 | This task has no agent yet. Start it first. | for `review` |
 
@@ -363,9 +379,12 @@ Errors: those of `look` and `start`. Nothing was made then.
   "said": null,
   "signin": false,
   "brings": null,
-  "at": 1798656399947
+  "at": 1798656399947,
+  "rev": 1798656412310
 }
 ```
+
+`rev` works as in a draft.
 
 | `state` | |
 |---|---|

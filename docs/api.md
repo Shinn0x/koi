@@ -54,6 +54,8 @@ Errors that every address below an agent can give:
 | `mode` | `default` (ask first), `acceptEdits`, `plan`, `auto`, or `null` when Koi can't tell. An agent that was started that way by hand can also say `bypassPermissions` or `dontAsk`: show it, never offer it |
 | `model` | A name to show, or `null` before the first answer |
 | `step` | When the agent, or one of its sub-agents, last did something, in milliseconds, or `null`. The page makes “Last step 12 s ago” from it |
+| `files` | Files and links it made or named: `id`, `name`, `kind`, `size`, `url` for a link, `path` for a file, and `at`. A file is in the agent's folder, or in Claude's own temporary folder if the agent named it in a reply |
+| `testing` | Since when a test command runs, in milliseconds, or `null`. In front while the agent works, or in the background while it rests (`background` is `true` then). Koi knows it by the command, or by what Claude wrote about it, such as “Run all tests” |
 | `counts` | Whether this agent says how much of your Claude plan is used. `false` for one that started before Koi could show it, until you restart it, and for one started outside Koi |
 | `context` | How full the conversation is, or `null` before the first answer. `size` and `percent` are `null` until Claude Code has said how much fits. `sure: false` means that `size` is Claude Code's usual limit for this model, `true` means Claude Code said it itself (`/context`) |
 | `asks` | Every open question, oldest first. See below |
@@ -222,10 +224,10 @@ After any of these the message wasn't sent, so keep the text and offer Retry. Ko
 
 ### One message, one bubble
 
-Claude Code changes a message when it saves it (`[Image #1]` in front, a wrapper around long text), so never compare texts. Koi finds the saved message by the time, the words, the number of pictures and the names of its own picture files. Then its line in `log` has the `id` of the message:
+Claude Code changes a message when it saves it (`[Image #1]` in front, a wrapper around long text), so never compare texts. Koi finds the saved message by the time, the words, the number of pictures and the names of its own picture files. Then its line in `log` has the `id` of the message. `at` is when Claude Code saved a line, in milliseconds. Every line has it, unless Claude Code wrote no time:
 
 ```json
-{"k": "you", "t": "What is this?", "id": "5d4108f9-ffa0-4a54", "pics": ["b4f2e2d3-e20f-0"]}
+{"k": "you", "at": 1798846548832, "t": "What is this?", "id": "5d4108f9-ffa0-4a54", "pics": ["b4f2e2d3-e20f-0"]}
 ```
 
 `pics` are the pictures of the message, for `GET /api/agents/<id>/pictures/<pic>`. Messages from a terminal have `pics` too, but no `id`. Until the line is there, the message is in `sending`:
@@ -276,7 +278,7 @@ Body `{}`. Answer: 200 `{}`. Lets the queue move again after an interrupt. A new
 | `stale` | These wait until it goes on. |
 | `before` | These were still waiting when this conversation closed. They wait until you send them. `queue/go` sends them |
 
-While `asleep.wakes` is true, nothing is typed into the agent, because any message would end Claude Code's own wait. `queue/go`, `mode`, `model`, `interrupt` and `send` with `now: true` answer 409 with `why: "asleep"`.
+While `asleep.wakes` is true, nothing is typed into the agent, because any message would end Claude Code's own wait. `queue/go`, `model`, `interrupt` and `send` with `now: true` answer 409 with `why: "asleep"`.
 
 The queue is kept on this computer, so it survives a reload and a restart of the helper. It goes away when you remove the agent. When an agent ends in any other way, for example because the computer restarted, its messages stay for 30 days and come back when you continue the conversation.
 
@@ -306,18 +308,16 @@ Body `{}`. Stops what the agent does now, and holds its queue. Answer: 200
 
 ## `POST /api/agents/<id>/mode`
 
-Body `{"mode": "plan"}`: `default`, `acceptEdits`, `plan` or `auto`. Works while the agent works. Answer: 200 `{"mode": "plan"}`, the mode that is really on.
+Body `{"mode": "plan"}`: `default`, `acceptEdits`, `plan` or `auto`. Works while the agent works. Answer: 200 `{"mode": "default", "next": "plan"}`. `mode` is the one that is on now. `next` is the choice that still has to come, because the agent asks something, sleeps, or its terminal is busy. Koi makes that change as soon as it can. `null`: nothing has to come.
 
 | Status | Sentence | More |
 |---|---|---|
 | 400 | Koi doesn’t offer that mode. | |
 | 409 | Claude Code doesn’t offer that mode here. | `mode`: the one that is on |
-| 409 | Its terminal shows something else right now, so the mode stays as it is. | `why: "terminal"` |
-| 409 | Answer its question first. | `why: "question"` |
 
 ## `POST /api/agents/<id>/model`
 
-Body `{"model": "Opus 5.6"}`, a `name` from that list. For this conversation only. Answer: 200 `{"model": "Opus 5.6"}`
+Body `{"model": "opus@high"}`: an `id` or a `name` from `GET /model` (see below), with an effort if you want one. For this conversation only. Answer: 200 `{"model": "Opus 5.6", "effort": "high", "next": null}`. While the agent works, the model stays as it is, and `next` is the choice that comes when it has finished.
 
 In a long conversation Claude Code asks once more. Then nothing has changed yet, and the answer is 409:
 
@@ -330,7 +330,6 @@ Show that sentence, and send the same with `"sure": true` when the user agrees.
 | Status | Sentence | More |
 |---|---|---|
 | 409 | (Claude Code's own words, as above) | `again: true` |
-| 409 | Wait until it rests, then change the model. | |
 | 409 | Claude Code doesn’t offer that model here. | `models`: the names it has |
 | 409 | Claude Code didn’t show its list of models. Open its terminal under “…”. | `why: "terminal"` |
 | 409 | Koi couldn’t choose that model. Open its terminal under “…”. | `why: "terminal"` |
@@ -360,6 +359,44 @@ Body `{"kind": "command", "text": "con"}` or `{"kind": "file", "text": "src/me"}
 ```
 
 `text` may start with the `/` or the `@`. Folders end with a `/`. Commands of plugins are not in the list, but they work when you type them. `insert` is what goes into the message box. `screen: true` means the command opens a screen of its own: send it, then open its terminal and say why. 400: `Koi can complete commands and files.`
+
+## `POST /api/agents/<id>/remove`
+
+Closes the agent and takes it off the page. Its conversation stays with Claude Code. Every field can be left out. Answer: 200 `{}`
+
+| Field | What it does |
+|---|---|
+| `tasks` | The ids of tasks that go too, such as `["t-1a2b3c"]`. Only tasks of this agent count, and those of `project` |
+| `project` | The id of a project whose last agent this is. Then its other tasks in `tasks` go too, but never one that an agent still works on. When no task is left, the project leaves the page. Its folder stays |
+| `only` | `true`: the agent goes because `tasks` are all it had. If it has another task by now, nothing is removed |
+
+| Status | Sentence | More |
+|---|---|---|
+| 409 | Price list is still working. Stop it before you remove it. | |
+| 409 | Price list has another task now, so nothing was removed. | only with `only` |
+
+## More for an agent
+
+| Address | Body | Answer |
+|---|---|---|
+| `POST /api/agents/<id>/done` | `{"done": true}` | 200 `{}`. You said that its project is done. `false` takes it back. The agent stays |
+| `POST /api/agents/<id>/restart` | `{}` | 200 `{}`, when it is open again with the same conversation. 409 with the reason when it works, asks something, sleeps, or a command it started still runs |
+| `POST /api/agents/<id>/subs` | `{"task": "Check the login page", "type": "Explore"}` | 202 `{}`. Asks the agent to start a sub-agent. `type` can be left out |
+| `POST /api/agents/<id>/subs/<sub>/send` | `{"id", "text"}` | 202, as for `send`. The agent passes the message on |
+| `POST /api/agents/<id>/subs/<sub>/stop` | `{}` | 202 `{}` |
+| `POST /api/agents/<id>/subs/<sub>/remove` | `{}` | 200 `{}`. Only for one that has finished. It comes back when it gets new work |
+| `GET /api/agents/<id>/files/<file>` | | The file itself, by its `id` in `files`. `?download=1` saves it. 404, or 410 when it was moved or deleted |
+
+## Alerts
+
+| Address | Body | Answer |
+|---|---|---|
+| `GET /api/alerts` | | `on`, `need`, `done`, `failed`, `computer`, `name`, `sound`, `offered`, `paused` (until when, in milliseconds, or 0) and `can` (this computer can show alerts) |
+| `POST /api/alerts` | the ones that change, and `"pause": true` for one hour or `false` to end it | the same as `GET` |
+| `POST /api/alerts/test` | `{}` | 202 `{}` |
+| `POST /api/alerts/<alert>/claim` | `{}` | `{"yours": true}` for the first page that asks. Only that one shows the alert |
+
+News: `alerts` (the settings), `alert` (`id`, `agent`, `kind`, `title`, `text`), `quiet` (`{"agent"}`: you answered, so its alert can go) and `unshown` (`{"id"}`: the computer couldn't show a test).
 
 ## `POST /api/conversations`
 
@@ -434,9 +471,9 @@ The three `write` addresses answer `{"draft": null}` or `{"draft": {"project", "
 
 ## What an agent may do, and its model
 
-- `POST /agents/<id>/mode {mode}` answers `{mode, next}`. `next` is the choice that still has to come: the agent is asking something, or its terminal is busy. It starts by itself as soon as it can. Choosing the current mode takes it back.
+- `POST /agents/<id>/mode {mode}` answers `{mode, next}`. `next` is the choice that still has to come: the agent is asking something, it sleeps, or its terminal is busy. It starts by itself as soon as it can. Choosing the current mode takes it back.
 - `GET /model` answers `{usual, own, models: [{id, name, about, old, full, efforts}], projects: [{project, name, model}]}`. Koi asks Claude Code for the list, at most once in ten minutes, and keeps only the models of the answer. `own` is what Claude Code would choose itself. `models` is empty if there was no answer. Then `opus`, `sonnet`, `haiku` and `fable` still work.
-- `POST /agents/<id>/model {model, sure?}` answers `{model, next}`. `model` is an `id` or a `name` from that list, with its effort if you want one: `opus@high`. The answer has the `effort` too. The same form works wherever Koi takes a model. An agent has `model` and `effort` of its own.
+- `POST /agents/<id>/model {model, sure?}` answers `{model, effort, next}`. `model` is an `id` or a `name` from that list, with its effort if you want one: `opus@high`. The same form works wherever Koi takes a model. An agent has `model` and `effort` of its own.
 - An agent has `modeNext` and `modelNext` while a choice waits, else `null`. If one goes back to `null` and the mode or model is still the old one, it couldn't be changed.
 - `POST /model {project, model}`: the model new agents start with. `project: null` is for all projects, and a folder is for that project. `model: null` takes the choice away. A project's choice also changes the agents Koi runs there: `{model, usual, changed: [{id, was}], later: [id], failed: [{id, name, why, again}]}`. Koi keeps it in `models.json` in its own folder, and never in Claude's settings.
 

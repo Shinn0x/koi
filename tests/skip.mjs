@@ -1,0 +1,3 @@
+// Without a graphics card every frame takes long, so most frames move things but skip the drawing. A test about pictures sets window.everyFrame.
+export const skip = every => `(() => { let n = 0; const next = requestAnimationFrame.bind(window); window.requestAnimationFrame = f => next(t => { n++; f(t); }); for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) { const draw = WebGL2RenderingContext.prototype[k]; WebGL2RenderingContext.prototype[k] = function (...a) { if (n % ${every} === 1 || window.everyFrame) draw.apply(this, a); }; } })()`;
+export const SKIP = skip(20);

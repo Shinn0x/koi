@@ -4,6 +4,7 @@ WORKDIR /build
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
+COPY LICENSE /LICENSE
 RUN node build.mjs
 
 # 2. keep only what runs

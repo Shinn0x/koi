@@ -1,6 +1,6 @@
 // Starts the real page server as its own program, the way the helper's computer and Docker do.
-import { spawn } from 'node:child_process';
-const program = new URL('../helper/page.py', import.meta.url).pathname;
+import { spawn } from 'node:child_process'; import { fileURLToPath } from 'node:url';
+const program = fileURLToPath(new URL('../helper/page.py', import.meta.url));
 /* A small shell stands between: when this test ends in any way, its line to us closes, and it ends the server. */
 const GUARD = '"$@" 3<&- & p=$!; (cat <&3 >/dev/null; kill -9 $p) >/dev/null 2>&1 & wait $p';
 export async function start({ run, web }) {

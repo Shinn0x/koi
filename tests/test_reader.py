@@ -82,7 +82,7 @@ class Reader(unittest.TestCase):
 
     def test_lines(self):
         self.h.write(you('Hello'), tool('Read', file_path='/x/a.py'), tool('Edit', file_path='/x/a.py'), tool('Write', file_path='/x/a.md'), tool('Bash', command='npm test', description='Run the tests'), tool('Bash', command='ls'), tool('Agent', description='Check links', prompt='p'), tool('Grep', pattern='x'), tool('mcp__thing__do_it'), bot('All done.'))
-        self.assertEqual(self.log(), [('you', 'Hello'), ('step', 'Read a.py'), ('step', 'Edited a.py'), ('step', 'Wrote a.md'), ('step', 'Run the tests'), ('step', 'Ran a command'), ('step', 'Started Check links'), ('step', 'Searched the project'), ('step', 'Used do it'), ('bot', 'All done.')])
+        self.assertTrue(all(abs(l['at'] - time.time() * 1000) < 6e4 for l in self.agent()['log']), 'each line has its time'); self.assertEqual(self.log(), [('you', 'Hello'), ('step', 'Read a.py'), ('step', 'Edited a.py'), ('step', 'Wrote a.md'), ('step', 'Run the tests'), ('step', 'Ran a command'), ('step', 'Started Check links'), ('step', 'Searched the project'), ('step', 'Used do it'), ('bot', 'All done.')])
 
     def test_hidden_messages_are_skipped(self):
         self.h.write(you('Real'), you('secret note', isMeta=True), you('<task-notification>x', origin={'kind': 'task-notification'}), result({'ok': 1}), you('<command-name>/clear</command-name>'), {'type': 'system', 'content': 'x'}, {'type': 'user', 'message': None})
@@ -166,7 +166,7 @@ class Reader(unittest.TestCase):
 
 class Answers(unittest.TestCase):
     def test_answered_questions_are_shown(self):
-        s = koi.Story(); s.feed(tool('AskUserQuestion', 't9', questions=[{'question': 'Where?'}, {'question': 'What?'}])); s.feed(result({'questions': [{'question': 'Where?'}], 'answers': {'Where?': 'Here', 'What?': 'A page'}}, 't9')); self.assertEqual([{k: v for k, v in l.items() if k != 'n'} for l in s.log], [{'k': 'step', 't': 'Asked you 2 questions'}, {'k': 'answer', 't': 'Where?\nHere\n\nWhat?\nA page', 'qa': [['Where?', 'Here'], ['What?', 'A page']]}]); self.assertEqual(s.latest(), 'Asked you 2 questions')
+        s = koi.Story(); s.feed(tool('AskUserQuestion', 't9', questions=[{'question': 'Where?'}, {'question': 'What?'}])); s.feed(result({'questions': [{'question': 'Where?'}], 'answers': {'Where?': 'Here', 'What?': 'A page'}}, 't9')); self.assertEqual([{k: v for k, v in l.items() if k not in ('n', 'at')} for l in s.log], [{'k': 'step', 't': 'Asked you 2 questions'}, {'k': 'answer', 't': 'Where?\nHere\n\nWhat?\nA page', 'qa': [['Where?', 'Here'], ['What?', 'A page']]}]); self.assertEqual(s.latest(), 'Asked you 2 questions')
         s = koi.Story(); s.feed(result({'questions': [], 'answers': 'odd'})); s.feed(result({'answers': {}})); self.assertEqual(s.log, [])
 
 if __name__ == '__main__': unittest.main()

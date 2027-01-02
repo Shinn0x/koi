@@ -1,9 +1,10 @@
 // A real browser and the real page server, in front of a stand-in helper that tests can script.
-import http from 'node:http'; import crypto from 'node:crypto'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawn, execFileSync } from 'node:child_process'; import assert from 'node:assert/strict';
+import http from 'node:http'; import readline from 'node:readline'; import crypto from 'node:crypto'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { spawn, execFileSync } from 'node:child_process'; import assert from 'node:assert/strict';
 import { start } from './page_server.mjs';
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
-const web = new URL('../web/dist', import.meta.url).pathname, KEY = 'test-key-'.repeat(5);
-const chrome = process.env.KOI_CHROME ?? execFileSync('sh', ['-c', 'find ~/.cache/ms-playwright -type f -name chrome 2>/dev/null | sort | tail -1; command -v google-chrome chromium chromium-browser; ls "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" 2>/dev/null; true']).toString().split('\n').find(Boolean);
+const web = fileURLToPath(new URL('../web/dist', import.meta.url)), KEY = 'test-key-'.repeat(5);
+const WINDOWS = process.env.KOI_WINDOWS_NODE; // inside WSL: node.exe, which opens the Chrome of Windows
+const chrome = WINDOWS ?? process.env.KOI_CHROME ?? execFileSync('sh', ['-c', 'find ~/.cache/ms-playwright -type f -name chrome 2>/dev/null | sort | tail -1; command -v google-chrome chromium chromium-browser; ls "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" 2>/dev/null; true']).toString().split('\n').find(Boolean);
 
 const T0 = 1_760_000_000_000;
 export const MODELS = [['opus', 'Opus 5.6', 'For complex work and everyday tasks'], ['sonnet', 'Sonnet 5.6', 'Most efficient for simpler tasks'], ['haiku', 'Haiku 5.5', 'Fastest for quick answers'], ['claude-opus-5-5', 'Opus 5.5', 'For complex work and everyday tasks', true]].map(([id, name, about, old = false]) => ({ id, name, about, old, full: 'claude-' + name.toLowerCase().replace(/[ .]/g, '-'), efforts: id === 'haiku' ? [] : ['low', 'medium', 'high', ...(old ? [] : ['xhigh', 'max'])] }));
@@ -23,7 +24,7 @@ export function look({ at = '', name = '', make = false, files = false, recent =
 }
 
 /* a start that fails leaves nothing running, or the whole test run would never end */
-export const SKIP = `(() => { let n = 0; const next = requestAnimationFrame.bind(window); window.requestAnimationFrame = f => next(t => { n++; f(t); }); for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) { const draw = WebGL2RenderingContext.prototype[k]; WebGL2RenderingContext.prototype[k] = function (...a) { if (n % 20 === 1 || window.everyFrame) draw.apply(this, a); }; } })()`;
+import { SKIP, skip } from './skip.mjs'; export { SKIP };
 export async function open(list, o) { const undo = []; try { return await begin(undo, list, o); } catch (e) { for (const f of undo.reverse()) await f(); throw e; } }
 
 async function begin(undo, list = [], { w = 1440, h = 860, first = true, hello = false, alerts = { on: false, need: true, done: true, failed: true, computer: true, name: true, sound: false, offered: true, paused: 0, can: true } } = {}) {
@@ -57,17 +58,19 @@ async function begin(undo, list = [], { w = 1440, h = 860, first = true, hello =
   const page = await start({ run, web }), home = `http://localhost:${page.port}`; undo.push(() => page.close());
   /* A small shell stands between: when this test ends in any way, its line to us closes, and it ends the browser and removes the folder. */
   const GUARD = 'd=$1; shift; "$@" >/dev/null 2>&1 3<&- & b=$!; (cat <&3 >/dev/null; kill -9 $b 2>/dev/null; n=0; while [ -e "$d" ] && [ $n -lt 50 ]; do rm -rf "$d" 2>/dev/null; n=$((n+1)); sleep .1; done) & wait $b; c=$?; [ -e "$d" ] || exit 0; exit $c';
-  const b = spawn('sh', ['-c', GUARD, 'sh', dir, chrome, '--headless=new', '--no-sandbox', '--hide-scrollbars', '--window-size=1600,1100', ...(process.env.CI ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=gl']), '--ignore-gpu-blocklist', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${dir}/chrome`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe'] }); b.stdio[3].on('error', () => {}); b.once('exit', () => b.stdio[3].destroy());
+  const flags = ['--headless=new', '--no-sandbox', '--hide-scrollbars', '--window-size=1600,1100', ...(process.env.CI ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=gl']), '--ignore-gpu-blocklist', '--no-first-run'];
+  const b = WINDOWS ? spawn(WINDOWS, [execFileSync('wslpath', ['-w', process.env.KOI_WINDOWS_RELAY]).toString().trim(), ...flags], { stdio: ['pipe', 'pipe', 'inherit', 'pipe'] }) : spawn('sh', ['-c', GUARD, 'sh', dir, chrome, ...flags, '--remote-debugging-port=0', `--user-data-dir=${dir}/chrome`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe'] }); b.stdio[3].on('error', () => {}); b.once('exit', () => b.stdio[3].destroy());
   undo.push(() => { if (b.exitCode !== null || b.signalCode) return; const over = new Promise(d => b.once('exit', d)); b.stdio[3].end(); return over; });
+  let ws; if (WINDOWS) { ws = { send: x => b.stdin.write(x + '\n'), close: () => b.stdin.end() }; b.stdin.on('error', () => {}); readline.createInterface({ input: b.stdout }).on('line', data => ws.onmessage({ data })); undo.push(() => ws.close()); } else {
   const portFile = path.join(dir, 'chrome/DevToolsActivePort'); for (let i = 0; i < (process.env.CI ? 800 : 200) && b.exitCode === null && !(fs.existsSync(portFile) && fs.readFileSync(portFile, 'utf8').includes('\n')); i++) await sleep(50);
   if (!fs.existsSync(portFile)) assert.fail(`Chrome didn’t start (exit code ${b.exitCode})`);
-  const port = fs.readFileSync(portFile, 'utf8').split('\n')[0], tab = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json(), ws = new WebSocket(tab.webSocketDebuggerUrl); await new Promise(r => { ws.onopen = r; }); undo.push(() => ws.close());
+  const port = fs.readFileSync(portFile, 'utf8').split('\n')[0], tab = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json(); ws = new WebSocket(tab.webSocketDebuggerUrl); await new Promise(r => { ws.onopen = r; }); undo.push(() => ws.close()); }
   let id = 0; const waiting = {}; const c = (method, params = {}) => new Promise(r => { waiting[++id] = r; ws.send(JSON.stringify({ id, method, params })); });
   ws.onmessage = e => { const m = JSON.parse(e.data); waiting[m.id]?.(m); if (m.method === 'Runtime.exceptionThrown') noise.push(m.params.exceptionDetails.exception?.description ?? 'exception'); if (m.method === 'Log.entryAdded' && /Content Security|violat/i.test(m.params.entry.text)) noise.push(m.params.entry.text); };
   for (const d of ['Runtime', 'Page', 'Log']) await c(`${d}.enable`); await c('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
   await c('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });  // not whatever this computer is set to
   /* Without a graphics card every frame takes long, so there most frames move things but skip the drawing. A test about pictures sets window.everyFrame. */
-  if (process.env.CI) await c('Page.addScriptToEvaluateOnNewDocument', { source: SKIP });
+  if (process.env.CI) await c('Page.addScriptToEvaluateOnNewDocument', { source: WINDOWS ? skip(1000) : SKIP });  // GitHub’s Windows computers are the slowest
   const ev = async x => { const r = await c('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(`${x}\n${r.result.exceptionDetails.exception?.description}`); return r.result?.result?.value; };
   /* waits until the expression is true, and fails with its last value */
   const is = async (name, x, ms = 5000) => { const end = Date.now() + ms * (process.env.CI ? 4 : 1); let v; do { v = await ev(x).catch(e => e.message); if (v === true) return; await sleep(60); } while (Date.now() < end); assert.fail(`${name}: ${JSON.stringify(v)}`); };
@@ -83,7 +86,7 @@ async function begin(undo, list = [], { w = 1440, h = 860, first = true, hello =
     put: (id2, more) => { const a = { ...agents.get(id2) ?? agent(id2.replace('koi-', '')), ...more }; agents.set(id2, a); tell('agent', a); return a; }, gone: i => { agents.delete(i); tell('gone', i); },
     click: q => ev(`(()=>{const e=document.querySelector(${JSON.stringify(q)});if(!e)throw new Error('missing ${q.replace(/['"\\]/g, '')}');e.click()})()`), press: async (x, y) => { await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y); },
     look: async name => { if (!await ev(`document.querySelector('#pop').matches(':popover-open')`)) await ev(`document.querySelector('#lookBtn').click()`); await ev(`[...document.querySelectorAll('#pop button')].find(b=>b.querySelector('strong').textContent===${JSON.stringify(name)}).click()`); },
-    size: (width, height) => c('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }), shot: async f => { if (process.env.KOI_SHOTS) { fs.mkdirSync(process.env.KOI_SHOTS, { recursive: true }); fs.writeFileSync(`${process.env.KOI_SHOTS}/${f}.png`, Buffer.from((await c('Page.captureScreenshot')).result.data, 'base64')); } },
+    size: (width, height, mobile = false, scale = 1) => c('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile }), shot: async f => { if (process.env.KOI_SHOTS) { fs.mkdirSync(process.env.KOI_SHOTS, { recursive: true }); fs.writeFileSync(`${process.env.KOI_SHOTS}/${f}.png`, Buffer.from((await c('Page.captureScreenshot')).result.data, 'base64')); } },
     away: () => { streams.forEach(s => s.destroy()); helper.closeAllConnections(); return new Promise(d => helper.close(d)); }, back: listen,
     close: async () => { const over = new Promise(d => b.once('exit', d)); c('Browser.close'); const late = setTimeout(() => b.kill('SIGKILL'), 3000); await over; clearTimeout(late); ws.close(); page.close(); helper.closeAllConnections(); helper.close(); await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } };
 }

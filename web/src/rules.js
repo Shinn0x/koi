@@ -246,7 +246,7 @@ const VIEWS = {
     d.paint = paintRows; paintRows(); ticking = setInterval(paintRows, 700);
   }
 };
-const whyNot = (d, { a, copy }) => copy && d.which === 'project' ? 'Works in a separate copy. The rules must be merged first.' : !a.managed ? 'Started outside Koi. Restart it in its own terminal.' : a.s === 'need' ? 'Has a question for you. Answer it first.' : a.state === 'unknown' ? 'Still starting.' : a.s !== 'rest' ? 'Working now. You can restart it when it rests.' : a.background ? 'A command it started is still running, so it stays open.' : '';
+const whyNot = (d, { a, copy }) => copy && d.which === 'project' ? 'Works in a separate copy. The rules must be merged first.' : !a.managed ? 'Started outside Koi. Restart it in its own terminal.' : a.s === 'need' ? 'Has a question for you. Answer it first.' : a.state === 'unknown' ? 'Still starting.' : a.state !== 'rest' ? 'Working now. You can restart it when it rests.' : a.background ? 'A command it started is still running, so it stays open.' : '';
 async function restart(d, id) {
   const name = on.agents().find(a => a.sid === id)?.name ?? 'The agent', shown = () => box.open && now === d && d.view === 'saved'; d.restarts.set(id, {}); if (shown()) d.paint();
   try { await on.call('POST', `/agents/${id}/restart`); d.restarts.set(id, { done:true }); shown() ? live(`${name} restarted.`) : tell(`${name} restarted.`); } catch (e) { d.restarts.set(id, { bad:e.message }); shown() ? live(e.message) : tell(e.message); } if (shown()) d.paint();

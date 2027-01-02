@@ -1,0 +1,27 @@
+// What an agent shows you in its answer: a picture is there at once, and a path opens with a click.
+import { test, describe } from 'node:test'; import assert from 'node:assert/strict'; import { open, agent, sleep } from './browser.mjs'; import { drawingsIn, fileAt } from '../web/src/drawings.js';
+const q = s => `document.querySelector(${JSON.stringify(s)})`, file = (id, path, kind) => ({ id, name: path.split('/').pop(), kind, path, size: 900, url: null, at: Date.now() });
+const part = (name, list, run, o) => test(name, async () => { const t = await open(list, o); try { await run(t); assert.deepEqual(t.noise, []); } finally { await t.close(); } });
+const svg = (w, h, c) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="${c}"/></svg>`;
+
+test('which files a message means', () => {
+  const idea = file('a', '/tmp/claude-1000/x/idea.png', 'image'), old = file('b', '/home/me/shop/out/idea.png', 'image'), page = file('c', '/home/me/shop/home.html', 'page'), notes = file('d', '/home/me/shop/notes.md', 'doc'), link = { id: 'e', kind: 'link', url: 'https://x.y/idea.png' }, all = [old, page, notes, link, idea], ids = t => drawingsIn(t, all).map(([f]) => f.id).join('');
+  for (const [text, want] of [['See `/tmp/claude-1000/x/idea.png`.', 'a'], ['out/idea.png', 'b'], ['./out/idea.png and home.html', 'bc'], ['~/shop/out/idea.png', 'b'], ['idea.png', 'a'], ['idea.png and again idea.png', 'a'], ['![The idea](/tmp/claude-1000/x/idea.png)', 'a'], ['https://x.y/idea.png', ''], ['my-idea.png', ''], ['idea.pngs', ''], ['notes.md', ''], ['/etc/idea.png', ''], ['', '']]) assert.equal(ids(text), want, text);
+  assert.equal(fileAt(all, 'notes.md'), notes); assert.equal(fileAt(all, 'otes.md'), undefined); assert.equal(fileAt(all, ''), undefined); assert.equal(fileAt([{ ...idea, path: null }], 'idea.png'), undefined);
+});
+
+describe('in the chat', { concurrency: process.env.CI ? 2 : 3 }, () => {
+const P = '/tmp/claude-1000/x/idea.svg', shop = { name: 'Shop', state: 'rest', files: [file('f1', P, 'image'), file('f2', '/home/me/work/a1/home.html', 'page'), file('f3', '/home/me/work/a1/notes.md', 'doc'), file('f4', '/home/me/work/a1/gone.png', 'image')], log: [{ k: 'you', t: 'Draw it' }, { k: 'bot', t: `I drew it.\n\nPicture: \`${P}\`\n\nThe rest is in \`notes.md\` and \`npm test\`.` }] };
+const files = t => Object.assign(t.files, { 'f1?in=': null, f1: ['idea.svg', svg(900, 300, '#a8d4ec')], f2: ['home.html', '<h1>Hi</h1>'], f3: ['notes.md', '# Notes'] });
+part('a picture is right there, and opens large', [agent(1, shop)], async t => {
+  files(t); await t.ev('app.select(app.agents[0])'); await t.is('the picture', `(()=>{const i=${q('.log .drawing img')};return i?.complete&&i.naturalWidth===900})()`); assert.equal(await t.ev(`${q('.log .drawing')}.previousElementSibling.textContent`), `Picture: ${P}`, 'under the words that name it'); assert.equal(await t.ev(`document.querySelectorAll('.log .drawing').length`), 1); await sleep(300); await t.shot('drawing');
+  await t.click('.log .drawing'); await t.is('large', `${q('#viewer')}.open && ${q('#viewer')}.offsetWidth>1300 && ${q('#viewer .sheet img')}?.naturalWidth===900`); await sleep(200); await t.shot('drawing-large'); await t.key('Escape', 27); await t.is('back in the chat', `!${q('#viewer')}.open && app.sel?.name==='Shop'`);
+  await t.ev(`[...document.querySelectorAll('.log code')][0].click()`); await t.is('a click on the path opens it too', `${q('#viewer')}.open`); await t.key('Escape', 27); await t.ev(`[...document.querySelectorAll('.log code')].find(c=>c.textContent==='notes.md').click()`); await t.is('a document as well', `${q('#viewer')}.open && /Notes/.test(${q('#viewer .sheet')}.textContent)`); await t.key('Escape', 27);
+  assert.deepEqual(await t.ev(`[...document.querySelectorAll('.log code')].map(c=>c.title)`), ['Click to open', 'Click to open', 'Click to copy']); await t.size(360, 700); await t.is('small', `document.documentElement.scrollWidth<=innerWidth && ${q('.log .drawing')}.getBoundingClientRect().right<=innerWidth`); await t.shot('drawing-360');
+});
+part('it comes as soon as the file is there, and says when it is gone', [agent(1, { ...shop, files: [], log: [{ k: 'bot', t: 'See idea.svg, gone.png and home.html.' }] })], async t => {
+  files(t); await t.ev('app.select(app.agents[0])'); await t.is('only words', `/idea\\.svg/.test(${q('.log')}.textContent) && !${q('.log .drawing')}`); t.put('koi-1', { files: shop.files }); await t.is('now with the picture', `${q('.log .drawing img')}?.naturalWidth===900`); await t.is('one is gone', `/gone\\.png was moved or deleted/.test(${q('.log')}.textContent)`); assert.equal(await t.ev(`document.querySelectorAll('.log .file').length`), 1, 'a page gets a line that opens it');
+  await t.click('.log .file .open'); await t.is('the page', `${q('#viewer')}.open && !!${q('#viewer iframe')} && !${q('#viewer')}.classList.contains('pic')`); t.noise.length = 0; /* Chrome writes that gone.png isn't there */
+});
+part('in a result too', [agent(1, { ...shop, log: [{ k: 'you', t: 'Draw it' }, { k: 'bot', n: 'r1', t: `Done: ${P}` }], result: { n: 'r1', text: `Done: ${P}`, files: [{ name: 'a.js', added: 1, removed: 0 }], tests: null, links: [], needs: null, since: null, whole: true } })], async t => { files(t); await t.ev('app.select(app.agents[0])'); await t.is('the picture', `${q('.log .result .drawing img')}?.naturalWidth===900`); });
+});

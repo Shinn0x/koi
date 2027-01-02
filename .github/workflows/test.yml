@@ -24,7 +24,8 @@ jobs:
           - { os: ubuntu-latest, part: page move }
           - { os: ubuntu-latest, part: page world }
           - { os: ubuntu-latest, part: page marks }
-          - { os: macos-latest, part: page browser terminal board cards }
+          - { os: macos-latest, part: page browser terminal cards }
+          - { os: macos-latest, part: page board }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -44,7 +45,7 @@ jobs:
       - run: node web/build.mjs
       - run: tests/all.sh ${{ matrix.part }}
         timeout-minutes: 12
-        env: { PAGES: 1 }
+        env: { PAGES: 1, KOI_NO_LEAVES: "${{ matrix.os == 'macos-latest' && '1' || '' }}" }
       - run: tests/real_install.sh
         if: ${{ !cancelled() && matrix.part == 'rest' }}
         timeout-minutes: 3

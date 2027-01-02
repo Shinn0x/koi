@@ -73,8 +73,8 @@ class Starting(Case):
         """An agent in its own copy, a board, and a task for that agent. files: what the agent committed."""
         i = self.begin(at); mine = Path(self.get(i)['copy']['path']); files and self.save(mine, files, 'Work'); p = self.fine('open', folder=str(at))['project']; p = self.fine(f"{p['id']}/tasks", rev=p['rev'], title='Next')['project']; return i, mine, p, p['tasks'][-1]['id']
     def test_the_next_task_begins_with_the_newest_work(self):
-        at = self.shop(); i, mine, p, t = self.given(at, {'new.js': 'x\n'}); look = lambda: self.get_(f"/projects/{p['id']}/agents"); self.assertEqual((look()['agents'][0]['left'], look()['best']), ('changes', None)); self.git(at, 'merge', '-q', '--no-ff', '-m', 'Merge', f'worktree-{i}'); now = self.save(at, {'later.js': 'y\n'}); self.assertEqual((look()['agents'][0]['left'], look()['best']), (None, i))
-        self.put(mine, {'open.js': 'x'}); self.assertEqual(look()['best'], None, 'not saved yet'); (mine / 'open.js').unlink(); p = self.fine(f"{p['id']}/tasks/{t}/start", rev=p['rev'], agent=i)['project']; self.assertEqual((self.git(mine, 'rev-parse', 'HEAD'), p['tasks'][-1]['from'], self.git(mine, 'status', '--porcelain')), (now, now, '')); self.assertIn('newer files', self.said(i)[-1])
+        at = self.shop(); i, mine, p, t = self.given(at, {'new.js': 'x\n'}); look = lambda: self.get_(f"/projects/{p['id']}/agents"); self.assertEqual((look()['agents'][0]['left'], look()['best']), ('changes', i)); self.git(at, 'merge', '-q', '--no-ff', '-m', 'Merge', f'worktree-{i}'); now = self.save(at, {'later.js': 'y\n'}); self.assertEqual((look()['agents'][0]['left'], look()['best']), (None, i))
+        self.put(mine, {'open.js': 'x'}); self.assertEqual((look()['agents'][0]['left'], look()['best']), ('changes', i), 'not saved yet'); (mine / 'open.js').unlink(); p = self.fine(f"{p['id']}/tasks/{t}/start", rev=p['rev'], agent=i)['project']; self.assertEqual((self.git(mine, 'rev-parse', 'HEAD'), p['tasks'][-1]['from'], self.git(mine, 'status', '--porcelain')), (now, now, '')); self.assertIn('newer files', self.said(i)[-1])
     def test_work_that_is_not_merged_stays_where_it_is(self):
         at = self.shop(); i, mine, p, t = self.given(at, {'new.js': 'x\n'}); before = self.git(mine, 'rev-parse', 'HEAD'); self.save(at, {'later.js': 'y\n'}); self.fine(f"{p['id']}/tasks/{t}/start", rev=p['rev'], agent=i); self.assertEqual(self.git(mine, 'rev-parse', 'HEAD'), before); self.assertNotIn('newer files', self.said(i)[-1])
     def test_an_ignored_file_in_a_copy_is_never_replaced(self):
@@ -86,6 +86,8 @@ class Starting(Case):
     def test_who_gets_no_copy(self):
         at = self.shop(); (at / 'inner').mkdir(); empty = self.user / 'empty'; empty.mkdir(); self.git(empty, 'init', '-q'); plain = self.user / 'plain'; plain.mkdir()
         for folder in (at / 'inner', empty, plain): self.assertIsNone(self.get(self.begin(folder))['copy'], folder)
+    def test_a_teacher_works_in_your_own_folder(self):
+        at = self.shop(); (at / 'LEARNING.md').write_text('- [x] One\n- [ ] Two\n'); i = self.begin(at, kind='learn'); self.assertIsNone(self.get(i)['copy']); self.assertEqual(self.get(i)['lesson'], [{'title': 'One', 'done': True}, {'title': 'Two', 'done': False}]); self.assertIsNone(self.get(self.begin(at)).get('lesson'))
         first = self.save(at, {'x': 'x\n'}); i = self.begin(at, copy=False); self.assertIsNone(self.get(i)['copy']); self.save(at, {'done.js': 'x\n'}); self.put(at, {'open.js': 'x\n'}); c = self.get_(f'/agents/{i}/changes'); self.assertEqual(([f['path'] for f in c['files']], c['from'], c['own']), (['done.js', 'open.js'], first, False), 'its commits since the start count')
         with mock.patch.object(self.k, 'version', lambda: (2, 1, 132)): self.assertIsNone(self.get(self.begin(at))['copy'])
     def test_an_agent_that_has_no_conversation_yet_can_be_looked_at(self):

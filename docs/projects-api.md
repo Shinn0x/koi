@@ -298,10 +298,10 @@ Each gives 200 `{"project": {…}}` when nothing else is said.
 Who can do the next task. The page asks again when an agent or a task changed.
 
 ```json
-{"agents": [{"id": "koi-1a2b3c", "name": "Order form", "free": true, "left": null, "percent": 12, "task": null, "tidy": true}], "best": "koi-1a2b3c"}
+{"agents": [{"id": "koi-1a2b3c", "name": "Order form", "free": true, "asks": false, "left": null, "percent": 12, "task": null, "tidy": true}], "best": "koi-1a2b3c"}
 ```
 
-`free`: it can begin now. `left`: something of it still waits for you, `review` (a task in Review) or `changes` (work in its copy that isn't merged, or Koi can't tell). `percent`: how full its chat is, or `null`. `task`: what it does now. `tidy`: it had tasks, all are done, and nothing is left, so **Tidy up** lists it. `best`: the one Koi suggests. It is free, has nothing left, no task waits for it, and its chat is less than 60% full. `null`: better a new agent.
+`free`: it can begin now. `asks`: its last answer ends with a question to you, so it isn't free until you write to it, or mark that work as done. `left`: something of it still waits for you, `review` (a task in Review) or `changes` (work in its copy that isn't merged, or Koi can't tell). `percent`: how full its chat is, or `null`. `task`: what it does now. `tidy`: it had tasks, all are done, and nothing is left, so **Tidy up** lists it. `best`: the one Koi suggests: free, and no task waits for it. Those with nothing left come first, then those whose chat is less than 60% full. `null`: nobody is free.
 
 ### `POST /api/projects/<id>/tasks/<task>/…`
 
@@ -324,6 +324,7 @@ Who can do the next task. The page asks again when an agent or a task changed.
 | `start`, `wait` | 409 | That agent works in another folder. | |
 | `start`, `wait` | 404 | That agent has closed. | |
 | `start` | 409 | Koi couldn’t bring the newest work of your project into this agent’s copy, so it didn’t start. Choose a new agent for this task. | Nothing in the copy changed |
+| `start` | 409 | Order form asked you something. Answer it first, or choose another agent. | `why: "asks"` |
 | `start` | 409 | That agent isn’t free. Choose one that rests, or start a new one. | |
 | `start` | 409 | That agent is asleep because of a usage limit. Choose another one. | |
 | `start`, `go`, `back` | 404 | There is no folder here any more. Your tasks are safe. | `why: "moved"` |

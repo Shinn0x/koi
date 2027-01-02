@@ -62,7 +62,7 @@ part('two koi, the moon and the sun', resting(2), async t => {
   assert.deepEqual(await t.ev('app.pond.map(k=>k.userData.kind)'), ['sun', 'moon']);
   /* always across from each other, in the water, and clear of the lantern */
   for (let i = 0; i < 4; i++) { await t.is('across', `(()=>{const [a,b]=app.pond.map(k=>k.position);return Math.hypot(a.x+b.x,a.z+b.z)<.01&&Math.hypot(a.x,a.z)>.4&&Math.hypot(a.x,a.z)+.4<app.garden.water&&Math.hypot(app.garden.lantern.x,app.garden.lantern.z)>app.garden.water})()`); await new Promise(r => setTimeout(r, 200)); }
-  const at = 'app.pond[0].position.toArray().join()', p = await t.ev(at); await t.is('they swim', `${at}!==${JSON.stringify(p)}`); await t.c('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); await t.go(); const q = await t.ev(at); await new Promise(r => setTimeout(r, 300)); assert.equal(await t.ev(at), q, 'still with reduced motion');
+  const at = 'app.pond[0].position.toArray().join()', p = await t.ev(at); await t.is('they swim', `${at}!==${JSON.stringify(p)}`); await t.c('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }, { name: 'prefers-color-scheme', value: 'light' }] }); await t.go(); const q = await t.ev(at); await new Promise(r => setTimeout(r, 300)); assert.equal(await t.ev(at), q, 'still with reduced motion');
 });
 part('everybody keeps their place', [...resting(7), agent(8)], async t => {
   const where = id => t.ev(`(()=>{const p=app.garden.place(app.agents.find(a=>a.sid==='${id}').bot);return [p.x,p.z].join()})()`), was = {}; for (const i of [3, 5, 7]) was[i] = await where(`koi-${i}`);

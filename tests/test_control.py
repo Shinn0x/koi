@@ -124,6 +124,16 @@ class Control(unittest.TestCase):
     def test_new_helper_finds_running_agents(self): i = self.start(); again = koi.Koi(self.h.home, self.dir, claude=FAKE); self.assertEqual([(a['id'], a['managed']) for a in again.agents()], [(i, True)]); self.assertEqual(again.folders()[0]['path'], str(self.h.work.resolve()))
     def test_agent_that_leaves_is_gone(self): i = self.start(); self.k.send(i, 'bye'); self.until(lambda: self.get(i) is None)
 
+    def test_a_sub_agent_gets_your_words(self):
+        """Koi compares what you wrote with what the sub-agent began with."""
+        i = self.start(); sid = next(iter(koi.scan(self.h.home).values()))['sessionId']; main = self.h.home / 'projects' / 'slug' / f'{sid}.jsonl'; base = main.parent / sid / 'subagents'; base.mkdir(parents=True)
+        mine = ['hlep  teh "agnet" \U0001F41F\n\n`x` $HOME & <b>', 'Check the menu', 'Read the docs']; got = [mine[0], 'You help with a shop. Check the menu. Be quick.', 'Look at the documentation', 'Its own idea']
+        for n, words in enumerate(got):
+            if n < 3: self.k.add_sub(i, mine[n], None); self.until(lambda: sum(l['t'].startswith('Asked for a sub-agent') for l in self.get(i)['log']) == n + 1)
+            with main.open('a') as f: f.write(json.dumps({'type': 'assistant', 'uuid': f'call-{n}', 'message': {'role': 'assistant', 'stop_reason': 'tool_use', 'content': [{'type': 'tool_use', 'id': f't{n}', 'name': 'Agent', 'input': {'description': 'x', 'prompt': words}}]}}) + '\n')
+            (base / f'agent-b{n}.meta.json').write_text(json.dumps({'agentType': 'general-purpose', 'description': f'Sub {n}'})); (base / f'agent-b{n}.jsonl').write_text(json.dumps(you(words, origin=None)) + '\n')
+        self.until(lambda: len(self.get(i)['subs']) == 4); subs = {s['id']: s for s in self.get(i)['subs']}; self.assertEqual([(subs[f'b{n}']['asked'], subs[f'b{n}']['words']) for n in range(4)], [(mine[0], 'same'), (mine[1], 'more'), (mine[2], 'changed'), (None, None)]); self.assertEqual(subs['b0']['log'][0]['t'], mine[0])
+
     def test_sub_agent_requests(self):
         i = self.start(); sid = next(iter(koi.scan(self.h.home).values()))['sessionId']
         self.k.add_sub(i, 'Check "links"', None); self.until(lambda: len(self.get(i)['log']) >= 2); self.k.add_sub(i, 'Look', 'Explore'); self.refused(400, self.k.add_sub, i, ' ', None); self.refused(400, self.k.add_sub, i, 'x', 'Bad type"')
@@ -131,7 +141,7 @@ class Control(unittest.TestCase):
         def sub(n, kind, *rows): (base / f'agent-{n}.meta.json').write_text(json.dumps({'agentType': kind, 'description': f'Sub {n}'})); (base / f'agent-{n}.jsonl').write_text(''.join(json.dumps(r) + '\n' for r in rows))
         sub('a1', 'general-purpose', you('Go', origin=None)); sub('a2', 'Explore', you('Go', origin=None), bot('Done')); self.get(i); self.k.send_sub(i, 'a1', 'Also\nthis'); self.k.stop_sub(i, 'a1'); self.refused(409, self.k.send_sub, i, 'a2', 'x'); self.refused(409, self.k.stop_sub, i, 'a2'); self.refused(404, self.k.stop_sub, i, 'zz')
         raw = lambda: [json.loads(l)['message']['content'] for l in (self.h.home / 'projects' / 'slug' / f'{sid}.jsonl').read_text().splitlines() if json.loads(l)['type'] == 'user']
-        self.until(lambda: len(raw()) == 4); self.assertEqual(raw(), ['Start one background sub-agent now. Its task, word for word: "Check "links""', 'Start one background sub-agent now. Type: Explore. Its task, word for word: "Look"', 'Pass this message on to your sub-agent "Sub a1" (id a1) word for word, using SendMessage: "Also\nthis"', 'Stop only your sub-agent "Sub a1" (id a1) using the TaskStop tool. Leave everything else alone.'])
+        self.until(lambda: len(raw()) == 4); self.assertEqual(raw(), [koi.ask_for_sub('Check "links"', None), koi.ask_for_sub('Look', 'Explore'), koi.pass_on({'name': 'Sub a1', 'id': 'a1'}, 'Also\nthis'), 'Stop only your sub-agent "Sub a1" (id a1) using the TaskStop tool. Leave everything else alone.']); self.assertIn('<task>Check "links"</task>', raw()[0]); self.assertIn(' Type: Explore. ', raw()[1]); self.assertIn('<message>Also\nthis</message>', raw()[2])
         self.assertEqual([l['t'] for l in self.get(i)['log'] if l['k'] != 'bot'], ['Asked for a sub-agent: Check "links"', 'Asked for a sub-agent: Look', 'Passed your message to Sub a1', 'Asked to stop Sub a1'])
 
     def test_kind_of_project(self):
@@ -139,7 +149,7 @@ class Control(unittest.TestCase):
         j = self.k.start(self.h.work); self.assertIsNone(self.until(lambda: self.get(j))['kind']); self.refused(400, self.k.start, self.h.work, '', 'castle"'); self.h.session(); self.assertTrue(all(a['kind'] is None for a in self.k.agents() if not a['managed']))
 
     def test_every_kind_the_page_offers(self):
-        for kind in ('website', 'app', 'fullapp', 'api', 'game', 'data', 'cloud', 'writing', 'improve'): self.assertIn(kind, koi.KIND_NAMES)
+        for kind in ('website', 'app', 'fullapp', 'api', 'game', 'data', 'cloud', 'writing', 'improve', 'learn'): self.assertIn(kind, koi.KIND_NAMES)
         i = self.k.start(self.h.work, 'hi', 'improve'); self.assertEqual(self.in_state(i, 'rest')['kind'], 'improve')
 
     def flags(self, *a, **more):

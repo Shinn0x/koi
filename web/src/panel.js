@@ -56,12 +56,12 @@ export function resizable(box, { edge = 'left', key, label = 'Resize the panel',
 /* A list that follows its newest line only while you are at the bottom. Otherwise it holds the message you are reading at the
    same height on screen, also when the width changes and every line wraps differently.
    Each child of the list needs a data-id that stays the same between updates. */
-export function follow(box, list, { button, near = 40 }) {
+export function follow(box, list, { button, near = 40, onpaint }) {
   let at = null, fresh = 0, mine = -1, shape = '', hand = -1e9;          // at: the message being read, or null while following
   const left = () => box.scrollHeight - box.clientHeight - box.scrollTop;
   const now = () => [box.clientWidth, box.clientHeight, box.scrollHeight].join();
   const put = y => { box.scrollTop = y; mine = box.scrollTop; };
-  const paint = () => { button.hidden = !at || left() < near; const c = button.querySelector('.count'); c.hidden = !fresh; c.textContent = `${fresh} new`; };
+  const paint = () => { button.hidden = !at || left() < near; const c = button.querySelector('.count'); c.hidden = !fresh; c.textContent = `${fresh} new`; onpaint?.(); };
   function look() {
     if (left() < near) return null; const t = box.getBoundingClientRect().top; let cut = null;
     for (const li of list.children) { const r = li.getBoundingClientRect(); if (r.bottom <= t) continue; if (r.top >= t) { if (!cut || r.top - t < box.clientHeight * .6) return { id:li.dataset.id, px:r.top - t }; break; } cut = { id:li.dataset.id, part:(t - r.top) / r.height }; }
@@ -79,5 +79,9 @@ export function follow(box, list, { button, near = 40 }) {
   const seen = new ResizeObserver(hold); seen.observe(box); seen.observe(list);
   const end = () => { at = null; fresh = 0; hold(); };
   button.onclick = () => { end(); box.focus({ preventScroll:true }); };
-  return { end, hold, update(change, added = 0) { if (box.clientHeight && left() < near) at = null; change(); if (at) fresh += added; hold(); }, save:() => ({ at, fresh }), load(s) { at = s?.at ?? null; fresh = s?.fresh ?? 0; hold(); }, get following() { return !at; } };
+  /* something came in above. What you read stays where it is */
+  const above = change => { if (!box.clientHeight) return change(); /* hidden: hold() finds the place again */ const y = box.scrollHeight - box.scrollTop; change(); if (!at) return hold(); put(box.scrollHeight - y); shape = now(); at = look(); paint(); };
+  /* the message of yours above what you see. False when there is none in the list */
+  function yours() { const t = box.getBoundingClientRect().top, l = [...list.querySelectorAll(':scope > .you')].filter(x => x.getBoundingClientRect().top < t - 4).at(-1); if (!l) return false; put(box.scrollTop + l.getBoundingClientRect().top - t - 12); at = look(); paint(); return true; }
+  return { end, hold, above, yours, update(change, added = 0) { if (box.clientHeight && left() < near) at = null; change(); if (at) fresh += added; hold(); }, save:() => ({ at, fresh }), load(s) { at = s?.at ?? null; fresh = s?.fresh ?? 0; hold(); }, get following() { return !at; } };
 }

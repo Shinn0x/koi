@@ -67,7 +67,7 @@ part('keyboard, small screens and night', crew, async t => {
     await t.size(w, h); await sleep(300); await t.is(`top bar fits ${w}`, `(()=>{const b=${q('.top')};return b.scrollWidth<=b.clientWidth&&[...b.children].filter(e=>e.checkVisibility()).every((e,i,l)=>!i||e.getBoundingClientRect().left>=l[i-1].getBoundingClientRect().right-1)})()`);
     await t.c('Input.dispatchKeyEvent', { type: 'keyDown', key: 'k', code: 'KeyK', modifiers: 2, windowsVirtualKeyCode: 75 }); await t.c('Input.insertText', { text: 'alerts' }); await t.key('Enter', 13, { text: '\r' }); await t.is(`opens from the search ${w}`, `${q('#alerts')}.open && ${fits}`); await sleep(250); await t.shot(`alerts-${w}`); await t.key('Escape', 27);
   }
-  await t.size(1280, 720); await t.look('Night'); await t.click('#bell'); await sleep(500); await t.shot('alerts-night'); await t.press(200, 400); await t.is('a click beside it closes it', `!${q('#alerts')}.open`);
+  await t.size(1280, 720); await t.look('Dark mode'); await t.click('#bell'); await sleep(500); await t.shot('alerts-night'); await t.press(200, 400); await t.is('a click beside it closes it', `!${q('#alerts')}.open`);
 }, { alerts: { on: true } });
 part('a slow answer never hides newer news', crew, async t => {
   await t.ev(`(()=>{const f=window.fetch;window.fetch=async(u,o)=>{const r=await f(u,o);if(u==='/api/alerts')await new Promise(d=>{window.letGo=d});return r}})()`); await t.ev('app.alerts.load();0'); await t.is('under way', '!!window.letGo'); t.tell('alerts', { ...base, on: true }); await t.is('news', `${q('#bell')}.dataset.state==='on'`); await t.ev('letGo()'); await sleep(200); assert.equal(await t.ev(`${q('#bell')}.dataset.state`), 'on');

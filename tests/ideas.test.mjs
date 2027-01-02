@@ -33,3 +33,11 @@ test('the page and the helper know the same types', () => {
   const py = fs.readFileSync(new URL('../helper/koi.py', import.meta.url), 'utf8'), names = /^KIND_NAMES = \(([^)]*)\)/m.exec(py)[1].match(/\w+/g), models = fs.readFileSync(new URL('../web/src/models.js', import.meta.url), 'utf8');
   assert.deepEqual(Object.keys(PROJECTS).sort(), names.sort()); for (const k of names) assert.match(models, new RegExp(`^  ${k}: *\\[`, 'm'), `${k} has a building`);
 });
+
+test('a teacher', () => {
+  for (const idea of ['Learn Docker', 'I want to learn how websites work', 'Teach me Python, please', 'help me understand subnets', 'I’d like to practise SQL']) assert.equal(suggestKind(idea), 'learn', idea);
+  for (const idea of ['A learning app for kids', 'A website for my school', 'Fix the lesson page']) assert.notEqual(suggestKind(idea), 'learn', idea);
+  assert.equal(suggestName('Teach me Docker'), 'docker');
+  const t = brief('Teach me Docker', 'learn', null, true); assert.match(t, /^I want to learn: Docker\n\nI’m new to this\.\n\nBe my teacher/); assert.match(t, /LEARNING\.md/); assert.match(t, /I do the exercise, not you/); assert.match(t, /stop and wait for me/); assert.match(t, /Before you write the steps, ask me/);
+  assert.match(brief('SQL', 'learn', 'I know the basics', false), /I know the basics\./); assert.doesNotMatch(brief('SQL', 'learn', null, false), /AskUserQuestion/); assert.match(brief('learn', 'learn', null, false), /^I want to learn: learn/);
+});

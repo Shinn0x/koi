@@ -5,7 +5,7 @@ const made = [];
 made.push(await build({ metafile: true, entryPoints: [at('src/main.js')], outfile: at('dist/main.js'), bundle: true, minify: true, format: 'esm', target: 'es2022', legalComments: 'eof', alias: { 'extra-island': at(extra ? 'extra/index.js' : 'src/none.js') }, nodePaths: [at('node_modules')], external: ['./terminal.js', './lines.js'] }));
 made.push(await build({ metafile: true, entryPoints: [at('src/terminal.js')], outfile: at('dist/terminal.js'), bundle: true, minify: true, format: 'esm', target: 'es2022', legalComments: 'eof', loader: { '.css': 'text' }, nodePaths: [at('node_modules')] })); // loaded only when a terminal opens
 made.push(await build({ metafile: true, entryPoints: [at('src/lines.js')], outfile: at('dist/lines.js'), bundle: true, minify: true, format: 'esm', target: 'es2022', banner: { js: `/* highlight.js\n${fs.readFileSync(at('node_modules/highlight.js/LICENSE'), 'utf8').trim()} */` }, nodePaths: [at('node_modules')] })); // loaded only when code is reviewed
-for (const f of ['index.html', 'style.css', 'icon.svg']) fs.copyFileSync(at(f), at(`dist/${f}`));
+for (const f of ['index.html', 'style.css', 'icon.svg', 'early.js']) fs.copyFileSync(at(f), at(`dist/${f}`));
 fs.appendFileSync(at('dist/style.css'), fs.readFileSync(at('review.css')));
 // Every library that is in the page comes with its whole licence. A new one is added by itself, and the build stops if it has none.
 const used = [...new Set(made.flatMap(m => Object.keys(m.metafile.inputs)).map(f => /.*node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(f)?.[1]).filter(Boolean))].sort();

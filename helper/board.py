@@ -3,7 +3,7 @@ import concurrent.futures, copy, json, os, re, secrets, shutil, threading, time,
 from refused import Refused
 import copies, repo
 
-VERSION, TASKS, TITLE, DETAIL, ROOM = 1, 500, 200, 5000, 60  # ROOM: a chat that is fuller than this (in percent) isn't suggested for a new task
+VERSION, TASKS, TITLE, DETAIL, ROOM = 1, 500, 200, 5000, 60  # ROOM: a chat that is fuller than this (in percent) is only suggested when no other agent is free
 COLUMNS = ('todo', 'doing', 'review', 'done')
 HOW = ('default', 'acceptEdits', 'auto')  # what agents of a project may do without asking. Never a mode that skips the checks
 SHOWN = ('name', 'mode', 'kind', 'folder', 'github', 'tasks', 'restored', 'archived')  # what the board shows. rev only goes up when one of these changed
@@ -183,9 +183,13 @@ class Work:
         for id, tid, a in waits:
             if a['id'] not in taken and self.ready(a): taken.add(a['id']); self.due.append((id, tid, a['id']))
 
+    def asks(self, a):
+        """Whether its last answer ends with a question to you. A task isn't an answer to that. It is settled when you write to it, or mark that work as done."""
+        r = a.get('result'); return bool(r and r['asks']) and a['state'] == 'rest' and self.koi.settled.get(a['id']) != r['n']
+
     def ready(self, a):
         """Whether it can take a task now. One that you stopped in the middle of a task isn't done with it."""
-        mine = a.get('task'); return a['managed'] and a['state'] == 'rest' and not a['asleep'] and not a['queue'] and not (mine and self.task(mine['project'], mine['id'])['col'] == 'doing')
+        mine = a.get('task'); return a['managed'] and a['state'] == 'rest' and not a['asleep'] and not a['queue'] and not self.asks(a) and not (mine and self.task(mine['project'], mine['id'])['col'] == 'doing')
 
     def go_on(self):
         """Starts the tasks that waited. Typing to an agent takes a moment, so nobody waits for it."""
@@ -296,6 +300,7 @@ class Work:
                 if not a: raise Refused(404, 'That agent has closed.')
                 if os.path.realpath(a['folder']) != os.path.realpath(folder): raise Refused(409, 'That agent works in another folder.')
                 if a['asleep']: raise Refused(409, 'That agent is asleep because of a usage limit. Choose another one.')
+                if self.asks(a): raise Refused(409, f"{a['name']} asked you something. Answer it first, or choose another agent.", why='asks')
                 if not self.ready(a): raise Refused(409, 'That agent isn’t free. Choose one that rests, or start a new one.')
             alone = a['copy'] if agent else own and self.koi.can_copy(folder)
             if not together and not alone and (others := self.clash(folder, agents, agent)): raise Refused(409, f"{others[0]['name']} is still being worked on in this folder. Two agents can overwrite each other’s files." if others[0]['task'] else f"{others[0]['name']} is still working in this folder. Two agents can overwrite each other’s files.", why='together', agents=others)
@@ -337,18 +342,19 @@ class Work:
 
     def who(self, id):
         """The agents of this project, for its next task. free: it can begin now. left: something of it waits for you, 'review' or 'changes'. tidy: all its tasks are done and nothing is left.
-        best: one that knows the project, is free, and has room in its chat. None: better a new one. Koi's lock isn't held while git runs."""
+        asks: its last answer ends with a question to you.
+        best: one that is free. First those with nothing left and room in their chat, but any of them before a new agent. None: nobody is free. Koi's lock isn't held while git runs."""
         with self.koi.lock:
-            real = os.path.realpath(self.folder(id)); agents = self.koi.agents(); self.follow(agents); tasks = copy.deepcopy(self.boards.get(id)[0]['tasks']); free = {a['id'] for a in agents if self.ready(a)}
+            real = os.path.realpath(self.folder(id)); agents = self.koi.agents(); self.follow(agents); tasks = copy.deepcopy(self.boards.get(id)[0]['tasks']); free = {a['id'] for a in agents if self.ready(a)}; asks = {a['id'] for a in agents if self.asks(a)}
         out = []; waited = {t['wait']['id'] for t in tasks if t.get('wait')}; project = None
         for a in agents:
             if not a['managed'] or a.get('draft') or os.path.realpath(a['folder']) != real: continue
             mine = [t for t in tasks if t['agent'] and t['agent']['sid'] == a.get('conversation')]; left = 'review' if any(t['col'] == 'review' for t in mine) else None
             if not left and a['copy'] and a['id'] in free: project = project or self.koi.reviews.project(id); left = 'changes' if copies.holds(project, a['copy']['path']) else None
-            out.append({'id': a['id'], 'name': a['name'], 'free': a['id'] in free, 'left': left, 'percent': (a.get('context') or {}).get('percent'), 'task': (a.get('task') or {}).get('title') if a['id'] not in free else None,
+            out.append({'id': a['id'], 'name': a['name'], 'free': a['id'] in free, 'asks': a['id'] in asks, 'left': left, 'percent': (a.get('context') or {}).get('percent'), 'task': (a.get('task') or {}).get('title') if a['id'] not in free else None,
                         'tidy': a['id'] in free and not left and a['id'] not in waited and bool(mine) and all(t['col'] == 'done' for t in mine)})
-        good = [a for a in out if a['free'] and not a['left'] and a['id'] not in waited and (a['percent'] or 0) < ROOM]
-        return {'agents': out, 'best': min(good, key=lambda a: a['percent'] or 0)['id'] if good else None}
+        good = [a for a in out if a['free'] and a['id'] not in waited]; rank = lambda a: (a['left'] is not None, (a['percent'] or 0) >= ROOM, a['percent'] or 0)
+        return {'agents': out, 'best': min(good, key=rank)['id'] if good else None}
 
     def open(self, id, before, who, start):
         """Starts the agent of a task, and puts the task back if that doesn't work."""
@@ -400,6 +406,7 @@ class Work:
             if to == t['col']: return
             if to == 'todo': return self.set(id, tid, col=to, at=now(), agent=None, note='', turns=0, **{'from': None})
             who = t['agent']; a = who and agents.get(who.get('id')); self.set(id, tid, col=to, at=now(), **({'agent': {**who, 'mark': a['result']['n']}} if a and a['result'] else {}))
+            if a and a['result']: self.koi.tmux.settle(a['id'], to == 'done' and a['result']['n'])
 
     def order(self, id, tid, rev, before):
         """Your own order. before: the task that comes after it, or None for the end."""

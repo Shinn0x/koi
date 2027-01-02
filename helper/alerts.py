@@ -44,7 +44,7 @@ def tell(folder):
 # ---------------------------------------------------------------- when to say something
 class Watched:
     """What Koi knew about one agent at its last look."""
-    def __init__(self, old): self.state, self.old, self.ask, self.asked, self.told, self.since, self.busy, self.turn, self.lost, self.sid, self.quits, self.name, self.hint, self.tells, self.run, self.nap, self.late = None, old, None, None, False, 0, False, (), None, None, False, '', None, False, None, old, None
+    def __init__(self, old): self.state, self.old, self.ask, self.asked, self.told, self.since, self.busy, self.turn, self.lost, self.sid, self.quits, self.name, self.hint, self.tells, self.run, self.nap, self.late = None, old, None, None, False, 0, False, (), None, None, False, '', None, False, None, old, None; self.answered = 0
 
     def look(self, a, s, said, now):
         """Compares with the last look, and gives what should be said now."""
@@ -56,13 +56,14 @@ class Watched:
         if state == 'need':
             if was != 'need' or ask and self.ask and ask != self.ask: self.told, self.since = self.old or bool(ask) and ask == self.asked or self.hint is not None and now - self.hint < HINT, now
             self.ask = ask or self.ask
-            if not self.told and (said.pop('need', None) or now - self.since >= ANSWER): self.told = True; out.append(('need', None))
+            hint = said.pop('need', None)  # Claude Code says it some seconds later too. That is the same question, not a new one
+            if not self.told and (hint or now - self.since >= ANSWER): self.told = True; out.append(('need', None))
             if self.told: self.asked = self.ask or self.asked
         else:
             if was == 'need':
-                self.ask = None
+                self.ask, self.answered = None, now
                 if self.told: self.told = False; out.append(('clear', None))
-            if said.pop('need', None): self.hint = now; out.append(('need', None))  # a question the status doesn't show, or not yet
+            if said.pop('need', None) and now - self.answered >= SETTLE: self.hint = now; out.append(('need', None))  # a question the status doesn't show, or not yet
         self.old = False
         # asleep because of a usage limit. That is no failure: Claude Code goes on by itself, or you choose it
         nap, was_nap, self.nap = a.get('asleep'), self.nap, bool(a.get('asleep'))
@@ -122,7 +123,7 @@ class Alerts:
                 'Interrupt': lambda: {'cut': True}, 'SessionEnd': lambda: {} if said.get('reason') in ('clear', 'resume') else {'ended': True}}.get(kind, dict)()
         with self.lock:
             if 'ended' in mark: mark['ended'] = next((w.run for w in (self.watched or {}).values() if w.sid == sid), True)  # this program only: after a restart the same conversation runs in a new one
-            if mark: self.said.setdefault(sid, {}).update(mark)
+            if mark: old = self.said.setdefault(sid, {}); old.update(mark); old['new'] = {*old.get('new', ()), *mark}  # new: Koi hasn't looked since
             for old in list(self.said)[:-200]: del self.said[old]
         return bool(mark)
 
@@ -138,8 +139,8 @@ class Alerts:
             first = self.watched is None; seen = self.watched = self.watched or {}
             for i, (a, s) in known.items():
                 w = seen.get(i) or seen.setdefault(i, Watched(first)); said = self.said.get(s.sid, {}) if s else {}; turn = s and s.story.start
-                if 'turn' in said and said['turn'] != turn: said = self.said[s.sid] = {k: v for k, v in said.items() if k == 'ended'}  # that was about an earlier request
-                if said: said['turn'] = turn
+                if 'turn' in said and said['turn'] != turn: said = self.said[s.sid] = {k: v for k, v in said.items() if k == 'ended' or k in said.get('new', ())}  # that was about an earlier request, but what is new belongs to this one
+                if said: said['turn'] = turn; said.pop('new', None)
                 w.tells = i in tells; out += [(i, w.name, *n) for n in w.look(a, s, said, now)]
             for i in [i for i in seen if i not in known]:
                 w = seen[i]; w.lost = w.lost or now

@@ -1,8 +1,8 @@
 """Stands in for Claude Code in tests: same files, same keys, the same kind of screen, no network. First word of a message picks what it does:
-work: busy until Esc. nap: busy for a moment. slow: like work, but Esc gives the message back. ask: a question. bye: leaves. hit: reaches a usage limit, see limits(). Anything else: answers ok.
+work: busy until Esc. nap: busy for a moment. slow: like work, but Esc gives the message back. ask: a question. offer: answers, and its answer ends with a question. bye: leaves. hit: reaches a usage limit, see limits(). Anything else: answers ok.
 A message is saved the way the real one saves it (looked up in rows of 2.1.358): pictures as blocks behind a mark, a long text in a wrapper, commands as tags. A file "no-rows" in its home makes it swallow messages.
 With --restricted it reads a project and answers with a draft of its rules. With only --tools it is a planning agent: it hands over a plan through Koi's real hook, again after every message. In its idea, [ask] asks first, [bash] tries a command first, [talk] only talks, [slow] never finishes."""
-import base64, json, os, re, select, subprocess, sys, termios, time, tty, uuid
+import textwrap, base64, json, os, re, select, subprocess, sys, termios, time, tty, uuid
 from pathlib import Path
 if '--input-format' in sys.argv:  # asked for its list of models
     offered = [('default', 'Default (recommended)', 'claude-opus-5-6', False), ('opus', 'Opus 5.6', 'claude-opus-5-6', False), ('sonnet', 'Sonnet 5.6', 'claude-sonnet-5-6', False), ('haiku', 'Haiku 5.5', 'claude-haiku-5-5', False), ('claude-opus-5-5', 'Opus 5.5', 'claude-opus-5-5', True)]
@@ -73,6 +73,7 @@ def draw():
     elif dialog == 'switch': out += '▔' * cols + f'\n  Switch model?\n  Your next response will be slower\n\n  Switching to {MODELS[at][0]} means the full history gets re-read.\n\n  ❯ 1. Yes, switch to {MODELS[at][0]}\n    2. No, go back\n\n  enter to confirm · esc to cancel'
     else:
         shown = draft if draft.count('\n') < 10 and len(draft) < 800 else f"[Pasted text #1 +{draft.count(chr(10))} lines]"
+        shown = '\n'.join('\n'.join(textwrap.wrap(l, cols - 3)) if len(l) > cols - 3 else l for l in shown.split('\n'))  # like the real one, it breaks long lines itself
         out += f'{rule}\n' + ('❯\u00a0' + shown.replace('\n', '\n  ') if shown else '❯\u00a0\x1b[2mTry "fix the menu"\x1b[0m') + f"\n{rule}\n  {FOOT[mode]}" + (' · esc to interrupt' if now == 'busy' and not draft and not limited and not (home / 'no-hint').exists() else '') + {None: '', 'wait': f"\n  Usage limit reached · limit resets {limits()['at']} · /usage-credits\n  Continuing automatically at {limits()['at']} · esc to cancel", 'soon': f"\n  Usage limit reached · limit resets {limits()['at']}\n  Continuing shortly · esc to cancel", 'wrap': f"\n  Usage limit reached · wrapping up · limit resets {limits()['at']} · clau.de/wrap-up", 'stale': '\n  Your usage limit has reset\n  Press enter to continue', 'cancelled': '\n  Automatic continue cancelled · /rate-limit-options'}[limited]
     say(out)
 
@@ -97,6 +98,7 @@ def submit(text):
     elif word in ('work', 'slow'): now = 'busy'
     elif word == 'nap': now, until = 'busy', time.time() + .8
     elif word == 'doze': now, until = 'busy', time.time() + (12 if os.environ.get('CI') else 3)  # long enough for a page on a slow computer to do things meanwhile
+    elif word == 'offer': row('assistant', 'The page is there.\n\nShall I add a footer too?', stop_reason='end_turn')
     elif word == 'hit': hit()
     elif word == 'ask': now, dialog = 'waiting', 'question'
     elif word in ('bye', '/exit') and not (home / 'no-exit').exists(): (home / 'sessions' / f'{pid}.json').unlink(); sys.exit()

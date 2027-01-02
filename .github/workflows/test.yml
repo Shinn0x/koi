@@ -20,7 +20,7 @@ jobs:
           - { os: ubuntu-latest, part: page garden finish start rules }
           - { os: ubuntu-latest, part: page review fresh alerts }
           - { os: ubuntu-latest, part: page talk double arrive extra }
-          - { os: ubuntu-latest, part: page about answer hello clicks drawings }
+          - { os: ubuntu-latest, part: page about answer hello dark learn helper clicks drawings }
           - { os: ubuntu-latest, part: page move }
           - { os: ubuntu-latest, part: page world }
           - { os: ubuntu-latest, part: page marks }

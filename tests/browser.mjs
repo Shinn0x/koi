@@ -13,6 +13,12 @@ export const sub = (id, more = {}) => ({ id, name: `Helper ${id}`, job: 'Reading
 export const file = (id, name, kind, more = {}) => ({ id, name, kind, size: kind === 'link' ? null : 1200, url: null, at: T0, ...more });
 
 /* a small pretend home: ~/work holds two projects */
+/* every text you can see, against what is really behind it. Pictures and the islands are left out */
+export const hard = `(()=>{const C=document.createElement('canvas').getContext('2d',{willReadFrequently:true}),rgba=c=>{C.clearRect(0,0,1,1);C.fillStyle='#000';C.fillStyle=c;C.fillRect(0,0,1,1);const d=C.getImageData(0,0,1,1).data;return [d[0],d[1],d[2],d[3]/255]},lum=c=>{const f=c.slice(0,3).map(v=>(v/=255)<=.03928?v/12.92:((v+.055)/1.055)**2.4);return .2126*f[0]+.7152*f[1]+.0722*f[2]},over=(a,b)=>[0,1,2].map(i=>a[i]*a[3]+b[i]*(1-a[3])).concat(1);
+ const night=document.documentElement.dataset.theme==='dark',base=night?[23,28,33,1]:[255,255,255,1],top=[...document.querySelectorAll('dialog[open]')].at(-1),out=new Set();
+ for(const e of (top??document.body).querySelectorAll('*')){if(!e.checkVisibility({opacityProperty:true,visibilityProperty:true})||e.closest('#world,.sr,canvas,svg,[aria-disabled=true],:disabled,.term'))continue;const own=[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim());if(!own)continue;const r=e.getBoundingClientRect();if(r.width<2||r.height<2||r.bottom<0||r.top>innerHeight)continue;
+  const stack=[];let fade=1,pic=false;for(let x=e;x;x=x.parentElement){const s=getComputedStyle(x);fade*=+s.opacity;const b=rgba(s.backgroundColor);if(s.backgroundImage!=='none')pic=true;if(b[3])stack.push(b);if(b[3]===1)break;if(x===top)break;}if(pic)continue;let bg=base;for(const b of stack.reverse())bg=over(b,bg);const c=rgba(getComputedStyle(e).color);c[3]*=fade;const a=lum(over(c,bg)),z=lum(bg),k=(Math.max(a,z)+.05)/(Math.min(a,z)+.05);if(k<4.45)out.add(k.toFixed(1)+' '+e.tagName.toLowerCase()+'.'+String(e.className?.baseVal??e.className).replace(/ /g,'.')+'#'+(e.closest('[id]')?.id??'')+' '+e.textContent.trim().slice(0,24));}return [...out].join(' | ')})()`;
+const LIGHT = { name: 'prefers-color-scheme', value: 'light' };
 export function look({ at = '', name = '', make = false, files = false, recent = false }) {
   const places = ['Home', 'Documents', 'Music'].map((n, i) => ({ name: n, label: i ? `~/${n}` : '~' })), DAY = 864e5;
   if (recent) return { state: 'recent', label: 'Recent', folders: [{ name: 'blog', label: '~/work/blog', at: Date.now() - 4 * DAY, items: 1 }], files: [], places, target: null, why: '' };
@@ -68,7 +74,7 @@ async function begin(undo, list = [], { w = 1440, h = 860, first = true, hello =
   let id = 0; const waiting = {}; const c = (method, params = {}) => new Promise(r => { waiting[++id] = r; ws.send(JSON.stringify({ id, method, params })); });
   ws.onmessage = e => { const m = JSON.parse(e.data); waiting[m.id]?.(m); if (m.method === 'Runtime.exceptionThrown') noise.push(m.params.exceptionDetails.exception?.description ?? 'exception'); if (m.method === 'Log.entryAdded' && /Content Security|violat/i.test(m.params.entry.text)) noise.push(m.params.entry.text); };
   for (const d of ['Runtime', 'Page', 'Log']) await c(`${d}.enable`); await c('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
-  await c('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });  // not whatever this computer is set to
+  await c('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }, LIGHT] });  // not whatever this computer is set to
   /* Without a graphics card every frame takes long, so there most frames move things but skip the drawing. A test about pictures sets window.everyFrame. */
   if (process.env.CI) await c('Page.addScriptToEvaluateOnNewDocument', { source: WINDOWS ? skip(1000) : SKIP });  // GitHub’s Windows computers are the slowest
   const ev = async x => { const r = await c('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(`${x}\n${r.result.exceptionDetails.exception?.description}`); return r.result?.result?.value; };

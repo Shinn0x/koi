@@ -42,6 +42,12 @@ class Decide(unittest.TestCase):
         for t in ('permission_prompt', 'elicitation_dialog'):
             with self.subTest(t): self.setUp(); self.put(); self.put(state='need'); self.tell('Notification', type=t); self.wait(5); self.assertEqual(self.kinds(), ['need'])
         self.setUp(); self.put(); self.tell('Notification', type='elicitation_dialog'); self.assertEqual(self.kinds(), ['need']); self.wait(5); self.assertEqual(self.kinds(), ['need']); self.setUp(); self.put(); self.tell('Notification', type='idle_prompt'); self.wait(5); self.assertEqual(self.kinds(), [])
+    def test_no_second_alert_after_your_answer(self):
+        """Claude Code says 'it needs you' by itself some seconds later, when Koi has said it already. Your answer must not bring it again."""
+        for late in (False, True):
+            with self.subTest(late=late):
+                self.setUp(); self.put(); self.put(state='need', ask='q1'); self.wait(3); late or self.tell('Notification', type='permission_prompt'); self.wait(5); self.put(); late and self.tell('Notification', type='permission_prompt'); self.wait(9); self.assertEqual(self.kinds(), ['need'])
+                self.put(state='need', ask='q2'); self.wait(3); self.assertEqual(self.kinds(), ['need', 'need'], 'the next question is a new one')
     def test_a_question_its_status_never_showed_hides_no_later_one(self): self.put(); self.tell('Notification', type='elicitation_dialog'); self.put(state='need'); self.wait(5); self.assertEqual(self.kinds(), ['need']); self.put(); self.wait(20); self.put(state='need', ask='q9'); self.wait(5); self.assertEqual(self.kinds(), ['need', 'need'])
     def test_an_answer_takes_the_alert_back(self): self.put(); self.put(state='need', ask='q1'); self.wait(2); self.put(); self.assertEqual(self.sent[-1], ('quiet', {'agent': 'koi-1'})); self.wait(9); self.assertEqual(self.shown, [])
 
@@ -75,6 +81,10 @@ class Decide(unittest.TestCase):
         self.put(); self.tell('Stop', busy=1); self.put(state='rest', done=True); self.wait(9); self.assertEqual(self.kinds(), [])
         self.setUp(); self.put(); self.put(state='rest', done=True, background=True); self.wait(9); self.assertEqual(self.kinds(), []); self.put(state='rest', done=True); self.wait(3); self.assertEqual(self.kinds(), ['done'])
     def test_a_second_stop_after_the_background_work(self): self.put(); self.tell('Stop', busy=1); self.tell('Stop', busy=0); self.put(state='rest', done=True); self.wait(1); self.assertEqual(self.kinds(), ['done'])
+    def test_a_quick_last_answer_after_a_sub_agent(self):
+        """Its sub-agent is done, and it answers so fast that Koi sees the new request and the end of it in one look."""
+        self.put(); self.tell('Stop', busy=1); self.wait(9); self.assertEqual(self.kinds(), []); look, self.look = self.look, lambda: None; self.put(state='rest', turn='t2', done=True); self.tell('Stop', busy=0); self.look = look; self.look(); self.assertEqual(self.kinds(), ['done']); self.wait(9); self.assertEqual(self.kinds(), ['done'])
+    def test_an_old_end_is_not_a_new_one(self): self.put(); self.tell('Stop', busy=0); self.put(state='rest', done=True); self.put(turn='t2'); self.wait(5); self.put(state='rest', turn='t2'); self.wait(2); self.assertEqual(self.kinds(), ['done'])
     def test_your_next_message_is_already_waiting(self): self.put(); self.tell('Stop', busy=0); self.put(state='rest', done=True, queue=['x']); self.wait(5); self.assertEqual(self.kinds(), []); self.put(state='rest', done=True, queue=['x'], held={'why': 'draft'}); self.assertEqual(self.kinds(), ['done'])
     def test_what_you_stopped_is_not_finished(self): self.put(); self.put(state='rest', done=True, cut=True); self.wait(9); self.assertEqual(self.kinds(), []); self.setUp(); self.put(); self.tell('Interrupt'); self.put(state='rest', done=True); self.wait(9); self.assertEqual(self.kinds(), [])
     def test_an_agent_that_only_opened_is_not_finished(self): self.put(state='unknown'); self.put(state='rest'); self.wait(9); self.assertEqual(self.kinds(), [])

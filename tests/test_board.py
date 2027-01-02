@@ -150,17 +150,33 @@ class Tasks(Desk):
         self.do(t, 'back', text='nap again'); self.assertEqual((self.task(t)['agent']['now'], self.task(self.a)['agent']['now']), (True, False)); self.in_col(t, 'review'); self.assertEqual(self.task(self.a)['col'], 'review')
     def who(self): got, data = self.call('GET', f'/projects/{self.id}/agents'); self.assertEqual(got, 200, data); return {a['id']: a for a in data['agents']}, data['best']
     def test_who_can_do_the_next_task(self):
-        self.assertEqual(self.who(), ({}, None)); t = self.begun('Quick'); i = self.agent(t); self.in_col(t, 'review'); all, best = self.who(); self.assertEqual((all[i]['free'], all[i]['left'], all[i]['tidy'], best), (True, 'review', False, None), 'you haven’t looked at its work yet')
+        self.assertEqual(self.who(), ({}, None)); t = self.begun('Quick'); i = self.agent(t); self.in_col(t, 'review'); all, best = self.who(); self.assertEqual((all[i]['free'], all[i]['left'], all[i]['tidy'], best), (True, 'review', False, i), 'it has nothing to do, so no new one is needed')
         self.do(t, 'move', to='done'); all, best = self.who(); self.assertEqual((all[i]['free'], all[i]['left'], all[i]['tidy'], best), (True, None, True, i)); self.words(); w = self.new('work'); self.do(w, 'start', agent=i); self.in_state(i, 'work'); all, best = self.who(); self.assertEqual((all[i]['free'], all[i]['tidy'], all[i]['task'], best), (False, False, 'work', None))
         other = self.user / 'other'; other.mkdir(); j = self.k.start(other, 'hi'); self.in_state(j, 'rest'); self.assertEqual(list(self.who()[0]), [i], 'only this folder'); self.assertEqual(self.call('GET', '/projects/p-00000000/agents')[0], 404)
     def test_an_agent_without_a_task_is_never_tidied_up(self): i = self.k.start(self.at, 'hi'); self.in_state(i, 'rest'); all, best = self.who(); self.assertEqual((all[i]['tidy'], best), (False, i))
-    def test_a_full_chat_is_not_suggested(self):
+    def test_one_with_room_and_nothing_left_comes_first(self):
         i = self.k.start(self.at, 'hi'); self.in_state(i, 'rest'); real = self.k.agents
         with mock.patch.object(self.k, 'agents', lambda: [{**a, 'context': {'percent': 75}} for a in real()]): all, best = self.who()
-        self.assertEqual((all[i]['free'], all[i]['percent'], best), (True, 75, None))
+        self.assertEqual((all[i]['free'], all[i]['percent'], best), (True, 75, i), 'rather a full chat than a new agent')
+        t = self.begun('Quick'); j = self.agent(t); self.in_col(t, 'review'); real = self.k.agents
+        def with_(**by): return mock.patch.object(self.k, 'agents', lambda: [{**a, 'context': {'percent': by['i' if a['id'] == i else 'j']}} for a in real()])
+        with with_(i=40, j=5): self.assertEqual(self.who()[1], i, 'j still has something in Review')
+        with with_(i=75, j=5): self.assertEqual(self.who()[1], i, 'a full chat, but nothing left')
     def test_tasks_wait_for_their_agent(self):
         self.words(); t = self.begun('nap'); i = self.agent(t); self.in_state(i, 'work'); self.do(self.a, 'wait', agent=i); self.do(self.b, 'wait', agent=i); self.assertEqual((self.task(self.a)['wait'], self.task(self.a)['col']), ({'id': i, 'name': 'nap'}, 'todo'))
         self.in_col(self.a, 'review', 12); now = self.in_col(self.b, 'review', 12); self.assertEqual((now['agent']['id'], now['wait'], len(self.k.agents())), (i, None, 1)); self.assertEqual([x.split('\n')[0] for x in self.said(i)], ['nap', 'Order form', 'Price list'])
+    def test_one_that_asks_you_something_gets_no_task(self):
+        self.words(); t = self.begun('offer'); i = self.agent(t); self.in_col(t, 'review'); all, best = self.who(); self.assertEqual((all[i]['free'], all[i]['asks'], all[i]['tidy'], best), (False, True, False, None)); self.assertIn('asked you something', self.dont(409, self.a, 'start', agent=i)['error']); self.assertEqual(self.task(self.a)['col'], 'todo')
+        self.do(self.a, 'wait', agent=i); time.sleep(.6); self.assertEqual((self.task(self.a)['col'], self.task(self.a)['wait']['id'], self.said(i)), ('todo', i, self.said(i)[:1]), 'it waits for your answer'); self.k.send(i, 'Yes please'); self.until(lambda: [x.split('\n')[0] for x in self.said(i)][1:] == ['Yes please', 'Order form'])
+    def test_a_question_is_settled_when_you_say_done(self):
+        self.words(); t = self.begun('offer'); i = self.agent(t); self.in_col(t, 'review'); self.do(t, 'move', to='done'); all, best = self.who(); self.assertEqual((all[i]['free'], all[i]['asks'], best), (True, False, i))
+    def test_a_settled_question_stays_settled_without_its_task(self):
+        self.words(); t = self.begun('offer'); i = self.agent(t); self.in_col(t, 'review'); self.do(t, 'move', to='done'); self.do(t, 'remove'); all, best = self.who(); self.assertEqual((all[i]['free'], all[i]['asks'], best), (True, False, i))
+    def test_back_to_review_opens_the_question_again(self):
+        self.words(); t = self.begun('offer'); i = self.agent(t); self.in_col(t, 'review'); self.do(t, 'move', to='done'); self.do(t, 'move', to='review'); self.assertTrue(self.who()[0][i]['asks'])
+    def test_a_new_question_counts_after_an_old_done(self):
+        self.words(); i = self.k.start(self.at, 'hi'); self.in_state(i, 'rest'); self.k.finish(i, True); self.assertEqual(self.who()[1], i); self.k.send(i, 'offer'); self.until(lambda: (a := next(a for a in self.k.agents() if a['id'] == i))['state'] == 'rest' and a['result'] and a['result']['needs'])
+        self.assertEqual((self.who()[0][i]['asks'], self.who()[1]), (True, None)); self.k.finish(i, True); self.assertEqual((self.who()[0][i]['asks'], self.who()[1]), (False, i), 'that one is settled too')
     def test_waiting_goes_on_without_a_page(self): self.words(); t = self.begun('nap'); i = self.agent(t); self.do(self.a, 'wait', agent=i); self.assertTrue(self.p.waiting()); self.helper(); self.assertEqual(self.task(self.a)['wait']['id'], i); self.in_col(self.a, 'review', 12)
     def test_a_stopped_agent_is_not_done(self):
         self.words(); t = self.begun('work'); i = self.agent(t); self.in_state(i, 'work'); self.do(self.a, 'wait', agent=i); self.k.stop(i); self.until(lambda: self.task(t)['agent']['state'] == 'stopped'); time.sleep(.5); self.assertEqual((self.task(self.a)['col'], self.task(self.a)['wait']['id']), ('todo', i))

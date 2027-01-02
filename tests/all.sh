@@ -17,7 +17,7 @@ page() { # the names of some page tests, or nothing for all
 }
 names() { sed -n "/^class $2(/,/^class /s/^    def \(test_[a-z0-9_]*\).*/tests.test_$1.$2.\1/p" "tests/test_$1.py" | awk "NR % 2 == $3"; } # every second test of a slow class
 [ "$1" != page ] || { shift; page "$@"; exit; }
-for t in usage limit screen asks talk message sent results old complete account reader files folders rules control api alerts page_mode doctor system service public repo review run comments copies clicks finishing github leaks check publish starter writer; do [ ! -f "tests/test_$t.py" ] || run "$t" python3 -m unittest "tests.test_$t" & done
+for t in usage limit screen asks earlier lesson talk message sent results old complete account reader files folders rules control api alerts page_mode doctor system service public repo review run comments copies clicks finishing github leaks check publish starter writer; do [ ! -f "tests/test_$t.py" ] || run "$t" python3 -m unittest "tests.test_$t" & done
 run change python3 -m unittest tests.test_change.Commit tests.test_change.Merge tests.test_change.TurnOn tests.test_change.Source &
 run reading_plans python3 -m unittest tests.test_project.Reading tests.test_project.Copying tests.test_board.Files tests.test_board.Notes &
 run planning python3 -m unittest tests.test_project.Planning &

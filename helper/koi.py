@@ -2,9 +2,9 @@
 """Koi: start Claude Code agents, and let the Koi page show and control them."""
 import sys
 if __name__ == '__main__' and sys.argv[1:] == ['statusline']: import usage; sys.exit(usage.run())  # before everything heavy: it runs after every answer of every agent
-import hashlib, http.client, http.server, itertools, json, os, queue, re, secrets, select, shlex, shutil, signal, socket, socketserver, stat, subprocess, threading, time, urllib.parse
+import hashlib, http.client, http.server, itertools, json, os, queue, re, secrets, select, shlex, shutil, signal, socket, socketserver, stat, subprocess, threading, time, types, urllib.parse
 from pathlib import Path
-import account, alerts, asks, complete, copies, finishing, limit, message, models, old, project, restart, results, reviewing, rules, system, talk, terminal, usage, writer
+import account, alerts, asks, complete, copies, earlier, finishing, lesson, limit, message, models, old, project, restart, results, reviewing, rules, system, talk, terminal, usage, writer
 from refused import Refused
 
 VERSION = '1.1.1'
@@ -14,7 +14,7 @@ TAIL = 4 * 1024 * 1024  # a long transcript is only read from its last 4 MB
 LOG, SUBS, SUB_STAYS = 60, 24, 600
 LONG = 24000  # letters of one message
 STATES = {'busy': 'work', 'waiting': 'need', 'idle': 'rest', 'shell': 'rest'}  # shell: it finished and waits for you, but a command it started still runs
-KIND_NAMES = ('website', 'app', 'fullapp', 'api', 'game', 'data', 'cloud', 'writing', 'improve')  # what a robot can be building; no kind means general work
+KIND_NAMES = ('website', 'app', 'fullapp', 'api', 'game', 'data', 'cloud', 'writing', 'improve', 'learn')  # what a robot can be building; no kind means general work
 MODELS, MODES = talk.MODELS, ('default', 'acceptEdits', 'plan', 'auto')  # all the page can choose. Never one that skips permission checks
 QUIET = ('/clear', '/model', '/rate-limit-options')  # commands that leave nothing in the chat. Koi types /model and /rate-limit-options itself
 ONE_SHOT = ('Explore', 'Plan')  # Claude Code can't message these again once they finish
@@ -80,6 +80,14 @@ class Shelf:
             if new: del self.waiting[path]; out.append(self.made(real, True))
         return [f for f in out if f]
 
+    def known(self):
+        """For reading an old part of the chat again: names the files that are here already, each one once, and adds nothing."""
+        told = set()
+        def made(path):
+            real = inside(path, self.folder); f = real and self.items.get(hashlib.sha1(real.encode()).hexdigest()[:12])
+            return f if f and not (f['id'] in told or told.add(f['id'])) else None
+        return types.SimpleNamespace(made=made, mentioned=lambda text: [])
+
     def view(self):
         out = []
         for f in self.items.values():
@@ -119,7 +127,7 @@ class Tail:
             if skip and not n: continue
             try: row = json.loads(line)
             except ValueError: continue
-            if isinstance(row, dict): rows.append({**row, '@': (at, len(line))} if b'"image"' in line else row)  # its pictures are read again when the page asks for them
+            if isinstance(row, dict): rows.append({**row, '#': at, **({'@': (at, len(line))} if b'"image"' in line else {})})  # its pictures are read again when the page asks for them
         return rows
 
 
@@ -139,11 +147,13 @@ def step_text(name, args):
 
 
 # what Koi asks a main agent to do for you, and how the page shows it
-def ask_for_sub(task, kind): return 'Start one background sub-agent now. ' + (f'Type: {kind}. ' if kind else '') + f'Its task, word for word: "{task}"'
-def pass_on(sub, text): return f'Pass this message on to your sub-agent "{sub["name"]}" (id {sub["id"]}) word for word, using SendMessage: "{text}"'
+EXACTLY = 'Copy every line exactly. Add, leave out and correct nothing.'
+def ask_for_sub(task, kind): return 'Start one background sub-agent now. ' + (f'Type: {kind}. ' if kind else '') + f'Its prompt is the whole text in <task>. {EXACTLY} <task>{task}</task>'
+def pass_on(sub, text): return f'Pass this message on to your sub-agent "{sub["name"]}" (id {sub["id"]}) using SendMessage. The message is the whole text in <message>. {EXACTLY} <message>{text}</message>'
 def stop_only(sub): return f'Stop only your sub-agent "{sub["name"]}" (id {sub["id"]}) using the TaskStop tool. Leave everything else alone.'
-RELAYED = [(re.compile(r'^Start one background sub-agent now\. (?:Type: [^.]+\. )?Its task, word for word: "(.*)"$', re.S), 'Asked for a sub-agent: {}'),
-           (re.compile(r'^Pass this message on to your sub-agent "(.*?)" \(id \w+\) word for word', re.S), 'Passed your message to {}'),
+ASKED = [re.compile(r'^Start one background sub-agent now\. (?:Type: [^.]+\. )?' + rest, re.S) for rest in (r'Its prompt is the whole text in <task>\.[^\n<]*<task>(.*)</task>\s*$', r'Its task, word for word: "(.*)"$')]  # the second one is from Koi 1.1.0
+RELAYED = [*((p, 'Asked for a sub-agent: {}') for p in ASKED),
+           (re.compile(r'^Pass this message on to your sub-agent "(.*?)" \(id \w+\) (?:word for word|using SendMessage)', re.S), 'Passed your message to {}'),
            (re.compile(r'^Stop only your sub-agent "(.*?)" \(id \w+\) using the TaskStop tool\.', re.S), 'Asked to stop {}')]
 
 ENDED = re.compile(r'<task-id>([^<]+)</task-id>.*?<status>([a-z]+)</status>', re.S)
@@ -152,11 +162,11 @@ COORDINATOR = re.compile(r'^The coordinator sent a message while you were workin
 
 class Story:
     """Turns transcript rows into short lines for the page."""
-    def __init__(self, sub=False, shelf=None): self.open, self.tests, self.behind = {}, {}, {}; self.shelf, self.sub, self.log, self.seen, self.done, self.stopped, self.cut = shelf, sub, [], set(), False, set(), False; self.row, self.nth, self.broke, self.began, self.start, self.ended, self.report = '', 0, False, '', None, {}, None; self.limit = self.at = None; self.heard, self.shots, self.time = [], {}, None  # time: of the row that is read now. at: when it last did something. limit: the usage limit this conversation ends with. heard: what you said, also what isn't shown. shots: where its pictures are
+    def __init__(self, sub=False, shelf=None, most=None): self.most, self.place, self.places, self.fewer = most or LOG, 0, [], False; self.open, self.tests, self.behind = {}, {}, {}; self.shelf, self.sub, self.log, self.seen, self.done, self.stopped, self.cut = shelf, sub, [], set(), False, set(), False; self.row, self.nth, self.broke, self.began, self.start, self.ended, self.report = '', 0, False, '', None, {}, None; self.first, self.wants, self.near, self.gave = None, [], None, []; self.limit = self.at = None; self.heard, self.shots, self.time = [], {}, None  # time: of the row that is read now. at: when it last did something. limit: the usage limit this conversation ends with. heard: what you said, also what isn't shown. shots: where its pictures are
 
     def put(self, **line):
         """n names the line, and is the same again after the helper restarts, so the page can keep your place."""
-        self.nth += 1; self.log.append({'n': f'{self.row}.{self.nth}', **({'at': int(self.time * 1000)} if self.time else {}), **line}); del self.log[:-LOG]; return self.log[-1]
+        self.nth += 1; self.log.append({'n': f'{self.row}.{self.nth}', **({'at': int(self.time * 1000)} if self.time else {}), **line}); self.places.append(self.place); self.fewer = self.fewer or len(self.log) > self.most; del self.log[:-self.most], self.places[:-self.most]; return self.log[-1]  # places: where in the file each line is
 
     def add(self, kind, text):
         text = str(text).strip()
@@ -166,6 +176,9 @@ class Story:
     def request(self, said, row):
         """What you said. Koi keeps where it is, to find the message you sent on the page."""
         text, line = said['text'], None; relay = next((words.format(m[1]) for pattern, words in (() if self.sub else RELAYED) if (m := pattern.match(text))), None)
+        if self.first is None: self.first = text.strip()
+        self.near = next((m[1].strip() for p in ASKED if (m := p.match(text))), None) if not self.sub else None
+        if self.near: self.wants = [*self.wants, self.near][-20:]
         if relay: self.add('step', relay)
         elif said['command'] and text.split()[0] in QUIET: pass
         else:
@@ -177,12 +190,25 @@ class Story:
     def file(self, f):
         if f: self.put(k='file', t=f['name'], f=f['id'])
 
+    def pass_to(self, words):
+        """A new sub-agent gets its first words. Are they the ones you wrote for it on the page?"""
+        words = str(words or '').strip(); mine = words if words in self.wants else self.near if self.near in self.wants else None
+        if mine: self.wants.remove(mine); self.gave = [*self.gave, (words, mine, 'same' if words == mine else 'more' if mine in words else 'changed')][-50:]
+
+    def words(self, first):
+        """For a sub-agent that began with these words: what you asked, and whether it got that 'same', with 'more', or 'changed'. Nothing when it wasn't your idea."""
+        return next(({'asked': mine[:LONG], 'words': how} for got, mine, how in reversed(self.gave) if got == first), {'asked': None, 'words': None})
+
     def note(self, text, row):
         """How a sub-agent ended, as Claude Code tells its main agent."""
         for sub, status in ENDED.findall(text if isinstance(text, str) else ''): self.ended[sub] = status, str(row.get('timestamp') or '')
 
+    def before(self, tail):
+        """Where the page can go on reading back, or None when nothing is older."""
+        return self.places[0] if self.places and (self.fewer or not tail.whole) else None
+
     def feed(self, row):
-        kind, origin = row.get('type'), (row.get('origin') or {}).get('kind'); self.row, self.nth = str(row.get('uuid') or self.row)[:13], 0 if row.get('uuid') else self.nth; self.time = message.when(row)
+        self.place = row.get('#', self.place); kind, origin = row.get('type'), (row.get('origin') or {}).get('kind'); self.row, self.nth = str(row.get('uuid') or self.row)[:13], 0 if row.get('uuid') else self.nth; self.time = message.when(row)
         if kind == 'attachment':
             a = row.get('attachment') or {}
             if (a.get('origin') or {}).get('kind') == 'task-notification': self.note(a.get('prompt'), row)
@@ -221,7 +247,7 @@ class Story:
                     for f in self.shelf.mentioned(str(b.get('text', ''))) if self.shelf else (): self.file(f)
                 elif b.get('type') == 'tool_use' and b.get('name') == 'SubagentHandback' and self.sub:
                     if b.get('id') not in self.seen: self.seen.add(b.get('id')); self.report = b.get('id'); self.add('bot', (b.get('input') or {}).get('message') or 'Handed in its report')
-                elif b.get('type') == 'tool_use' and b.get('id') not in self.seen: self.seen.add(b.get('id')); self.open[b.get('id')] = str(b.get('name')), b.get('input') if isinstance(b.get('input'), dict) else {}; self.tries(b, row); self.add('step', step_text(str(b.get('name')), b.get('input') or {}))
+                elif b.get('type') == 'tool_use' and b.get('id') not in self.seen: self.seen.add(b.get('id')); self.open[b.get('id')] = str(b.get('name')), b.get('input') if isinstance(b.get('input'), dict) else {}; self.tries(b, row); not self.sub and b.get('name') in ('Agent', 'Task') and self.pass_to((b.get('input') or {}).get('prompt')); self.add('step', step_text(str(b.get('name')), b.get('input') or {}))
             self.done, self.broke = row['message'].get('stop_reason') == 'end_turn', row.get('isApiErrorMessage') is True
 
     def tries(self, block, row):
@@ -263,7 +289,7 @@ class Sub:
         if end and end != 'failed' and age > SUB_STAYS * (7 if quiet else 1): return None  # a failed one stays until you remove it
         rest = bool(end)
         kind = self.meta.get('agentType') or 'general-purpose'; name = self.meta.get('description') or kind
-        return {'id': self.id, 'name': name, 'job': self.story.latest(name), 'state': 'rest' if rest else 'work', 'end': end, 'quiet': quiet, 'stopped': stopped, 'canMsg': not stopped and not (rest and kind in ONE_SHOT), 'log': self.story.log}
+        return {'id': self.id, 'name': name, 'job': self.story.latest(name), 'state': 'rest' if rest else 'work', 'end': end, 'quiet': quiet, 'stopped': stopped, 'canMsg': not stopped and not (rest and kind in ONE_SHOT), 'log': self.story.log, 'before': self.story.before(self.tail)}
 
 
 def first_asked(path, head=1 << 19):
@@ -283,6 +309,7 @@ class Session:
     def __init__(self, info, home, removed=None): self.info, self.home, self.last, self.removed = info, Path(home), None, {} if removed is None else removed; self.begin()
 
     def begin(self):
+        self.shots = {}  # the pictures of older messages that the page has read
         self.sid, self.tail, self.subs, self.asked = self.info.get('sessionId'), None, {}, None
         self.shelf = Shelf(str(self.info.get('cwd') or '/nowhere'), self.info.get('startedAt', 0) / 1000); self.story, self.facts = Story(shelf=self.shelf), results.Facts(self.shelf.folder, self.home)
 
@@ -307,8 +334,9 @@ class Session:
 
     def shot(self, ref):
         """A picture of one of your messages: (its bytes, its kind)."""
-        if ref not in self.story.shots: raise Refused(404, 'Koi doesn’t know that picture.')
-        (at, size), i = self.story.shots[ref]; got = None
+        known = {**self.shots, **self.story.shots}
+        if ref not in known: raise Refused(404, 'Koi doesn’t know that picture.')
+        (at, size), i = known[ref]; got = None
         try:
             with open(self.tail.path, 'rb') as f: f.seek(at); row = json.loads(f.read(size))
             if str(row.get('uuid'))[:13] == ref[:13]: got = message.picture(row, i, talk.PICTURE)
@@ -316,15 +344,24 @@ class Session:
         if not got: raise Refused(410, 'Image not available.')
         return got
 
+    def earlier(self, at, sub=None):
+        """Older lines of the chat, or of a sub-agent's."""
+        s = next((s for s in self.subs.values() if s.id == sub), None) if sub else self
+        if not s or not s.tail: raise Refused(404, 'That chat isn’t there any more.')
+        try: got = type(at) is int and at >= 0 and earlier.read(s.tail.path, at, lambda: Story(bool(sub), self.shelf.known(), most=1 << 30))
+        except OSError: raise Refused(410, 'Koi couldn’t read the older messages.') from None
+        if not got: raise Refused(400, 'Koi doesn’t know that place in the chat.')
+        self.shots.update(got[2]); [self.shots.pop(k) for k in list(self.shots)[:-1000]]; return {'lines': got[0], 'before': got[1]}
+
     def is_hidden(self, sub):
         """Removed from the page, until it gets new work."""
         return sub['state'] == 'rest' and sub['id'] in self.removed and self.removed[sub['id']] == self.began(sub['id'])
 
     def agent(self):
         for f in self.shelf.arrived(): self.story.file(f)
-        i = self.info; folder = str(i.get('cwd') or ''); step = max((s.at for s in (self.story, *(s.story for s in self.subs.values())) if s.at), default=None); subs = [v for s in self.subs.values() if (v := s.view(s.id in self.story.stopped, self.story.ended.get(s.id, (None, '')))) and not self.is_hidden(v)]
+        i = self.info; folder = str(i.get('cwd') or ''); step = max((s.at for s in (self.story, *(s.story for s in self.subs.values())) if s.at), default=None); subs = [{**v, **self.story.words(s.story.first)} for s in self.subs.values() if (v := s.view(s.id in self.story.stopped, self.story.ended.get(s.id, (None, '')))) and not self.is_hidden(v)]
         return {'id': self.id, 'name': i.get('name') or os.path.basename(folder) or 'Agent', 'folder': folder, 'state': STATES.get(i.get('status')) or ('work' if self.story.log and not self.story.done else 'rest'), 'background': i.get('status') == 'shell', 'testing': self.story.testing(i.get('status')), 'since': int(i.get('statusUpdatedAt') or i.get('startedAt') or 0), 'step': step and int(step * 1000),
-                'doing': self.story.latest(), 'asked': self.asked or None, 'kind': None, 'done': False, 'steps': len(self.story.seen), 'files': self.shelf.view(), 'subs': sorted(subs, key=sub_order)[:SUBS], 'log': self.story.log}
+                'doing': self.story.latest(), 'asked': self.asked or None, 'kind': None, 'done': False, 'steps': len(self.story.seen), 'files': self.shelf.view(), 'subs': sorted(subs, key=sub_order)[:SUBS], 'log': self.story.log, 'before': self.tail and self.story.before(self.tail)}
 
 
 def alive(pid):
@@ -408,9 +445,9 @@ class Tmux:
 
     def panes(self):
         out = {}
-        for line in self.run('list-panes', '-a', '-F', '#{pane_pid}\t#{session_name}\t#{session_created}\t#{@koi_kind}\t#{@koi_done}\t#{@koi_name}\t#{@koi_conversation}\t#{@koi_tells}\t#{@koi_counts}\t#{@koi_copy}\t#{@koi_base}\t#{pane_dead}\t' + STARTED_IN).stdout.splitlines():
-            pid, name, born, kind, done, title, conversation, tells, counts, copy, base, dead, folder = line.split('\t', 12)
-            if name.startswith('koi-'): out[int(pid) if pid else -1 - len(out)] = {'name': name, 'since': int(born) * 1000, 'kind': kind or None, 'done': bool(done), 'title': title, 'conversation': conversation, 'tells': bool(tells), 'counts': bool(counts), 'copy': copy or None, 'base': base or None, 'dead': dead == '1', 'folder': folder}
+        for line in self.run('list-panes', '-a', '-F', '#{pane_pid}\t#{session_name}\t#{session_created}\t#{@koi_kind}\t#{@koi_done}\t#{@koi_name}\t#{@koi_conversation}\t#{@koi_tells}\t#{@koi_counts}\t#{@koi_copy}\t#{@koi_base}\t#{@koi_settled}\t#{pane_dead}\t' + STARTED_IN).stdout.splitlines():
+            pid, name, born, kind, done, title, conversation, tells, counts, copy, base, settled, dead, folder = line.split('\t', 13)
+            if name.startswith('koi-'): out[int(pid) if pid else -1 - len(out)] = {'name': name, 'since': int(born) * 1000, 'kind': kind or None, 'done': bool(done), 'title': title, 'conversation': conversation, 'tells': bool(tells), 'counts': bool(counts), 'copy': copy or None, 'base': base or None, 'settled': settled or None, 'dead': dead == '1', 'folder': folder}
         return out
 
     def paste(self, name, text):
@@ -437,6 +474,7 @@ class Tmux:
         except OSError: return None  # no tmux
         return set(r.stdout.split()) if not r.returncode else set() if 'no server' in r.stderr or 'No such file' in r.stderr else None
     def finish(self, name, done): self.run('set-option', '-t', f'={name}:', '@koi_done', '1' if done else '')
+    def settle(self, name, n): self.run('set-option', '-t', f'={name}:', '@koi_settled', n or '')  # the answer whose question you don't want to answer any more
     def kill(self, name): self.run('kill-session', '-t', f'={name}')
 
 
@@ -461,11 +499,11 @@ class Koi(asks.Asks, talk.Talk, limit.Sleep, old.Old, complete.Complete, account
     # ---- what is going on
     def agents(self):
         with self.lock:
-            live, panes, out, known = self.scan(), self.tmux.panes(), [], {}; self.starts.follow(live, panes); shown = self.tmux.screens([p['name'] for p in panes.values()]); self.tells = {p['name'] for p in panes.values() if p['tells']}
+            live, panes, out, known = self.scan(), self.tmux.panes(), [], {}; self.starts.follow(live, panes); shown = self.tmux.screens([p['name'] for p in panes.values()]); self.tells = {p['name'] for p in panes.values() if p['tells']}; self.settled = {p['name']: p['settled'] for p in panes.values()}
             self.sessions = {k: self.sessions.get(k) or Session(i, self.home, self.removed) for k, i in live.items()}
             for key, s in self.sessions.items():
                 s.info = live[key]; s.refresh(); a = s.agent(); at = a['folder']; a['folder'], a['copy'] = copies.home(at); a['branch'] = a['copy']['branch'] if a['copy'] else copies.branch(at); pane = panes.pop(s.info['pid'], None)
-                if pane: a['id'], a['kind'], a['done'] = pane['name'], pane['kind'], pane['done']; s.base = pane['base']
+                if pane: a['id'], a['kind'], a['done'] = pane['name'], pane['kind'], pane['done']; s.base = pane['base']; a['lesson'] = lesson.read(a['folder']) if a['kind'] == 'learn' else None
                 a.update(managed=bool(pane), counts=bool(pane and pane['counts']), attach=f"koi attach {pane['name']}" if pane else None); pane or self.remember(a, s); self.question(a, s); self.doze(a, s, shown.get(a['id'], '')); self.dress(a, s, shown.get(a['id'], '')); out.append(a); known[a['id']] = (a, s)
             for pane in panes.values():
                 a = self.dress(self.starting(pane), None, shown.get(pane['name'], '')); out.append(a); known[a['id']] = (a, None)
@@ -489,6 +527,10 @@ class Koi(asks.Asks, talk.Talk, limit.Sleep, old.Old, complete.Complete, account
         return found
 
     def session(self, agent_id): return self.find(agent_id, managed=False)[1]
+    def earlier(self, agent_id, at, sub=None):
+        s = self.session(agent_id)
+        if not s: raise Refused(404, 'That chat isn’t there any more.')
+        return s.earlier(at, sub)
 
     def sub(self, agent_id, sub_id, managed=True):
         s = next((s for s in self.find(agent_id, managed)[0]['subs'] if s['id'] == sub_id), None)
@@ -545,7 +587,7 @@ class Koi(asks.Asks, talk.Talk, limit.Sleep, old.Old, complete.Complete, account
 
     def finish(self, agent_id, done):
         """You decide when a project is done. The agent stays and still takes messages."""
-        with self.lock: self.find(agent_id); self.tmux.finish(agent_id, done)
+        with self.lock: a = self.find(agent_id)[0]; self.tmux.finish(agent_id, done); self.tmux.settle(agent_id, done and a.get('result') and a['result']['n'])
 
     def answer_trust(self, name, yes):
         """Moves to the wanted line, looks again, and only then presses Enter."""
@@ -660,7 +702,7 @@ class Koi(asks.Asks, talk.Talk, limit.Sleep, old.Old, complete.Complete, account
         """desk: the only tools of a planning agent. It works in Koi's own empty folder, which nothing else can ask for.
         copy: a new agent works in its own copy of the project, if it can have one. into: the name of a copy that is there already.
         lock: the settings of an agent that may only read. It has no copy either."""
-        copy = copy and not lock
+        copy = copy and not lock and kind != 'learn'  # you do the exercises yourself, so your teacher looks at your own folder
         path = self.where(str(folder)); real = os.path.realpath(path)
         if copy and not desk and (at := copies.known(real)): real = at[0]
         if not desk and not self.permitted(real): raise Refused(403, 'Koi can’t start agents in that folder. Use one inside your home, or run koi allow in it first.')
@@ -766,6 +808,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if len(path) == 3 and path[0] == 'agents' and path[2] == 'terminal': return self.terminal(path[1])
         if len(path) == 4 and path[0] == 'agents' and path[2] == 'pictures':
             data, kind = koi.shown(path[1], path[3]); self.send_response(200); self.send_header('Content-Type', f"image/{'jpeg' if kind == 'jpg' else kind}"); self.send_header('Content-Length', str(len(data))); self.send_header('X-Content-Type-Options', 'nosniff'); self.end_headers(); return self.wfile.write(data)
+        if len(path) == 3 and path[0] == 'agents' and path[2] == 'earlier': ask = dict(urllib.parse.parse_qsl(self.path.partition('?')[2])); return self.reply(200, koi.earlier(path[1], int(ask['at']) if re.fullmatch('[0-9]{1,15}', ask.get('at', '')) else None, ask.get('sub')))
         if len(path) == 4 and path[0] == 'agents' and path[2] == 'files':
             s = koi.session(path[1])
             if not s: raise Refused(404, 'That file isn’t in this agent’s list.')

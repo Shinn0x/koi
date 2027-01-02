@@ -81,6 +81,19 @@ def question(text):
     return ' '.join(asked)[:1000] or None
 
 
+WAITS = re.compile(r"(please )?(just )?(let me know|tell me|say|reply|answer|write|pick|choose|it[’']s up to you|up to you|your call|i[’']ll wait|i will wait|i wait|i[’']m waiting)\b.{0,100}", re.I)  # a short sentence after a question, that only says so again
+POLITE = re.compile(r"((is there|do you (want|need)|need|want) )?anything else( (that )?(i|we) (can|could|should) (help( you)?( with)?|do( for you)?))?( today| now)?\?|what([’']s| is) next\?|what (should|shall|can) (i|we) do next\?", re.I)  # a new task is an answer to these
+
+def asks(text):
+    """Whether an answer waits for yours, so that a new task would come in between."""
+    for _ in range(3):
+        if q := question(text): return not POLITE.fullmatch(re.split(r'(?<=[.!?？])\s+', q)[-1].strip('*_ )"”'))
+        rest = text.rstrip(); cut = max([m.end() for m in re.finditer(r'[.!?？:][*_)"”]*\s+|\n', rest)], default=0)
+        if not cut or not WAITS.fullmatch(rest[cut:].strip('*_> ')): return False
+        text = rest[:cut]
+    return False
+
+
 class Facts:
     """Reads the same rows as the chat. A turn begins with a message from the user and ends with an answer that needs nothing more."""
     def __init__(self, folder, home): self.folder, self.home, self.model, self.effort, self.mode, self.used, self.size, self.calls = os.path.realpath(folder), os.path.realpath(home), None, None, None, None, None, {}; self.before, self.whole = None, False; self.begin()
@@ -151,7 +164,7 @@ class Facts:
         if not self.end: return None
         text = self.end['text']; links = list(dict.fromkeys(l.rstrip('.,;:!?*_') for l in LINK.findall(text)))[:20]; files = [dict(f) for f in self.files.values()]; was = self.before
         since = {'n': was['n'], 'files': [f['name'] for f in files if f['name'] not in {x['name'] for x in was['files']}], 'again': [f['name'] for f in files if f['name'] in {x['name'] for x in was['files']}], 'links': [l for l in links if l not in was['links']], 'tests': was['tests']} if was else None
-        return {'n': self.end['n'], 'text': text[:24000], 'files': files[:200], 'tests': self.tests, 'links': links, 'needs': question(text), 'since': since, 'whole': self.whole}
+        return {'n': self.end['n'], 'text': text[:24000], 'files': files[:200], 'tests': self.tests, 'links': links, 'needs': question(text), 'asks': asks(text), 'since': since, 'whole': self.whole}
 
     def context(self, window=None):
         """How full the conversation is. size: None until Claude Code said how much fits."""

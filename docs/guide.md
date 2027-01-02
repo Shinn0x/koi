@@ -7,7 +7,7 @@ Koi has two parts:
 - **The page** shows your agents. It opens in your browser, and only on your own computer.
 - **The helper** is a small program that runs in the background. It reads your Claude Code agents and serves the page.
 
-The first time you open the page, a short welcome shows you, step by step, what Koi is, what the robots and their colours mean, what you can make, how a bigger project gets finished, and how to move around. You find it again under **Help and about**, at the bottom right, or under **…** on a phone. There you can also read answers to common questions, or write to Shin by email or on LinkedIn. **About** says who made Koi and why, and shows the licences of Koi and of the free libraries in it.
+The first time you open the page, a short welcome shows you, step by step, what Koi is, what the robots and their colours mean, what you can make, how a bigger project gets finished, and how to move around. You find it again under **Help and about**, at the bottom right, or under **…** on a phone. **Help** has answers to **Common questions** and a button to write an email to Shin. **About** says what Koi is and who made it, with Shin's email, LinkedIn, GitHub and website. **Licences** there shows the licences of Koi and of the free libraries in it.
 
 When an agent shows you a picture, for example a mockup, you see it right in the chat. Click it to see it large. A web page that it made has a line that opens it. Clicking the name of a file in the chat opens it too. Koi shows files from the agent's project folder, and the ones an agent names from Claude's own temporary folder.
 
@@ -120,15 +120,17 @@ The islands are the main view:
 - A name is gold while the agent works, pale gold while its tests run, blue while it rests, and orange when it needs you.
 - **About**, the first tab of the panel, says what the agent was asked, what it does now, who else works on the project, and where the project is.
 - The list on the left puts agents under their project. Click a project to go to its tasks. The button at the top hides the list.
-- **Look** changes the style to Clay, Sketch or Night, and turns the flying koi on or off.
+- The moon at the top turns on dark mode, and the sun turns it off. On a phone, press **…** and choose **Dark mode** or **Light mode**. Until you choose, Koi follows your computer.
+- **Look** changes the style to Clay, Sketch or **Dark mode**, which is the same as the moon button at the top. **Flying fish** and **Leaves and wind** in the same menu can be turned off. The leaves and the wind stand still when your computer asks for less motion.
 
 Click an agent to open its panel:
 
 - Drag the left edge to make it wider or narrower. Double-click the edge for the normal size. The buttons at the top minimize it, bring back your size, or use almost the full page. Koi remembers the size.
 - With the keyboard, go to the edge with Tab. The arrow keys, Page Up, Page Down, Home and End change the size, and Enter brings back the normal one.
 - Sub-agents are in one line under the tabs. Click the line to see them all, and click one to see what it does. **Escape** goes back.
+- **Add** starts a new sub-agent. Write what it should do, and choose what kind of helper it is. The main agent passes your words on, and Koi compares them: the sub-agent's chat says whether it got exactly your words.
 - Every message shows its time, and a line marks each new day. Open the steps to see when each one was. The **Projects** list shows when something last happened with each agent.
-- If you scroll up in the chat, it stays where you are. **Jump to latest** brings you to the newest message.
+- If you scroll up in the chat, it stays where you are, and older messages come by themselves, back to the very first one. Two buttons appear then: the arrow goes to your message above, and **Jump to latest** brings you to the newest message.
 
 When Claude has questions, the page shows them one at a time with choices to click. You can also type your own answer or skip them. You can read and approve a plan here too.
 
@@ -143,7 +145,7 @@ Click **Rules** at the top to change what Claude reads before it works. The butt
 - **All projects** is the `CLAUDE.md` in your Claude settings folder. The other tab has the name of a project, and is the `CLAUDE.md` in that project. A label beside the title says which one you are changing: **Every project** or **Only** and the project's name.
 - Choose another project from the list at the top. Projects with running agents come first, and a tick shows which ones already have rules. If you have unsaved changes, Koi asks what to do with them.
 - A project without rules starts with a short text that fits it, such as its test command. Nothing is created until you save.
-- **Quick add** puts a common rule in your text. A second click takes it out again, unless you changed it.
+- **Add a rule** puts a common rule in your text. A second click takes it out again, unless you changed it.
 - **Write it from my code** starts a Claude agent that reads the project and drafts the rules in the editor. It uses a little of your Claude usage. It can only read: it can't run commands, change files or open files with secrets. You check the draft and save it yourself.
 - You see every changed line before you save, and **Undo** puts the old text back. Koi keeps the last 20 versions, under **More**, **Old versions**.
 - If another program changed the file while you were typing, Koi says so and lets you choose. Your text is never lost.
@@ -155,9 +157,12 @@ When a robot without a task stops working on a project, the page asks **Is this 
 
 **Plan.** In **New agent**, describe your idea and click **Plan it first**. Claude asks a few questions and writes a plan with features and tasks. No code is written until you approve it. Then Koi creates the folder, a Git repository, a README and the first commit. It makes a GitHub repository only if you click for it, and that one is private unless you change it.
 
-**Tasks.** Click **Tasks** at the top to see the tasks of all projects. **Tasks** on an island or in an agent's panel shows only that project. A sheet slides up over the islands, so you still see the robots at work. Drag its handle to make it bigger, smaller or to close it. **Add a task** also lists the folders where an agent works.
+**Tasks.** Click **Tasks** at the top to see the tasks of all projects. **Tasks** on an island or in an agent's panel shows only that project. A sheet slides up over the islands, so you still see the robots at work. Drag its handle to make it bigger, smaller or to close it. **Add new to-do** also lists the folders where an agent works.
 
-- **To do:** type what should be done and press Enter. Each card shows who will do it. Koi suggests an agent that is resting and already knows the project, and a new one only when nobody is free. Click the name to choose someone else, or **Wait for** an agent that is busy. Then the task starts by itself.
+- **To do:** click **Add new to-do**, write what should be done, with details if it needs any, and click **Add**. If you close the window before that, your text is still there when you open it again. **Edit**, under **…** on a card, opens the same window for a task you already have.
+  - **Who does it:** each card shows who will do it. Koi suggests an agent that is resting and already knows the project, also when its last task is still in Review. It suggests a new one only when nobody is free. Click the name to choose someone else, or **Wait for** an agent that is busy. Then the task starts by itself.
+  - **Start** on a card begins at once, with the agent you see there. **Start next task** at the top first asks who does it. Choose one and click **Yes, start**, or **Yes, wait** for an agent that is busy.
+  - **An agent that asked you something** gets no new task until you answer it, or mark its work as done. You can still choose **Wait for** it. Then the task starts after your answer.
 - **Doing:** an agent works on it. Click the card and its robot lights up. If it has a question, the card says **Answer**.
 - **Review:** the agent has finished, and its tests have ended too. **See changes** or **See what it did** shows its work. **Mark done** first asks what to do with changed files: add them to your project, save them, or only mark the task done. To tell the agent what to change, choose **Send back** under **…**, or write to it in the chat.
 - **Done:** a task goes there when you merge its changes, or when you click **Mark done**.
@@ -190,6 +195,19 @@ To change the order, drag a card, or choose **Do this next** under **...**. **Re
 - Then you can push, open a pull request or run your own deploy command. Koi shows what will happen first.
 - At the end you get a summary, and the project goes to the **Archive**, in the same menu. You can reopen it there.
 
+## Learn with a teacher
+
+Press **New agent**, write what you want to learn, and choose **Learn**. Then say how much you know already, and press **Start learning**.
+
+The agent makes a plan of small steps. Every step works the same way: it explains a little, shows one example, and then it's **your turn**. It waits until you have done the exercise.
+
+- **I did it** asks your teacher to check your work. The next step comes only when it is right.
+- **Give me a hint** gives a small hint, not the answer. Ask for the answer when you want it.
+- **Explain it again** uses other words and a new example.
+- The top of the chat shows your step. **All steps** shows the whole plan.
+
+The plan and your progress are in `LEARNING.md` in the project folder, so you can go on another day. Your teacher works in your own folder, not in a copy, so it can see your exercises. It can read files and run commands there. What it can't see, such as a page in your browser, it asks you about.
+
 ## Usage limits
 
 The ring at the top shows how much of your Claude plan is used: the session limit, or the weekly one (“Week 92%”) when that is almost full. Point at it, click it or reach it with Tab to see both, with their reset times. It is orange from 80% and red at 100%. The numbers come with an agent's answers, so **No data yet** is normal at first. With an API key there is no ring.
@@ -212,7 +230,7 @@ Koi can tell you when an agent needs you, finishes or fails, while you do someth
 - **Pause 1 hour** keeps everything quiet for a while. What happens in that time isn't shown later.
 - **Send a test** shows whether it works. Do Not Disturb and your system's settings can hide alerts, and Koi can't see that.
 
-"Finished" means Claude stopped working, not that the work is good. While something it started still runs in the background, such as a test server, Koi doesn't call it finished. Agents you started with plain `claude` can say that they need you or finished, but not that they failed. Alerts only reach the computer Koi runs on, not your phone.
+"Finished" means Claude stopped working, not that the work is good. While one of its sub-agents still works, or something it started still runs in the background, such as a test server, Koi doesn't call it finished. "Needs you" comes once for each question. Agents you started with plain `claude` can say that they need you or finished, but not that they failed. Alerts only reach the computer Koi runs on, not your phone.
 
 ## Use it on another computer or server
 

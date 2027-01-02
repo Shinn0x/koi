@@ -14,7 +14,7 @@ part('two tabs', async t => {
 });
 part('it never arrives, and Retry', async t => {
   const box = `${q('.log')}.textContent`; fs.writeFileSync(`${t.k.home}/no-rows`, ''); await t.paste('red'); await t.send('Hello'); await t.is('sent', `/Hello.*Sent/.test(${box})`); await sleep(1500); assert.ok(await t.ev(`!/Failed/.test(${box})`), 'not failed at once');
-  await t.is('failed, with the reason', `/Hello.*Failed\\. Koi typed it, but it never came/.test(${box}) && !!${q('.log .retry')} && document.querySelectorAll('.log > .you').length===1`, 28000); await sleep(200); await t.shot('double-failed'); await t.look('Night'); await sleep(600); await t.shot('double-night'); await t.look('Clay'); await t.enter(); await t.is('also after a reload', `/Hello.*Failed/.test(${box}) && ${q('.log .shots img')}.naturalWidth===60`);
+  await t.is('failed, with the reason', `/Hello.*Failed\\. Koi typed it, but it never came/.test(${box}) && !!${q('.log .retry')} && document.querySelectorAll('.log > .you').length===1`, 28000); await sleep(200); await t.shot('double-failed'); await t.look('Dark mode'); await sleep(600); await t.shot('double-night'); await t.look('Clay'); await t.enter(); await t.is('also after a reload', `/Hello.*Failed/.test(${box}) && ${q('.log .shots img')}.naturalWidth===60`);
   fs.unlinkSync(`${t.k.home}/no-rows`); await t.ev(`{const b=${q('.log .retry')};b.click();b.click()}`); await t.shows('once', ['Hello', 1]); assert.equal(t.got(), 1);
 });
 part('a picture large, and one that is gone', async t => {

@@ -4,7 +4,7 @@
 
 **See all your Claude Code agents as little robots on floating islands, and take a project from idea to finished on one page.**
 
-![Five projects on floating islands around a pond, each with its own robot](docs/public-page/koi-islands-2.webp)
+![Five projects on floating islands around a pond, each with its own robot](docs/public-page/koi-islands-3.webp)
 
 **[See the guide with pictures](https://claude.ai/artifact/RkuzWccvSW2FzFgM2TTPAQ)**, [install it](#install), read the [full guide](docs/guide.md) or check [if it is safe](#is-it-safe).
 
@@ -34,29 +34,32 @@ The page runs on your own computer and uses the Claude Code you already have. Ko
 
 **1. Say what you want to make.** Claude asks a few questions and writes a plan. No code is written until you say yes.
 
-![The New agent window with a field for your idea, kinds of projects, and a preview of the new island](docs/public-page/koi-new-2.webp)
+![The New agent window with a field for your idea, kinds of projects, and a preview of the new island](docs/public-page/koi-new-3.webp)
 
 **2. Watch the tasks.** The plan becomes tasks: To do, Doing, Review and Done. Start one with a click, and a robot gets to work.
 
-![The tasks of a plant shop in four columns, below the islands](docs/public-page/koi-board-2.webp)
+![The tasks of a plant shop in four columns, below the islands](docs/public-page/koi-board-3.webp)
 
 **3. Answer when an agent asks.** You see the exact command or change before you allow it.
 
 **4. Check the code.** Read every changed line, click one to comment, and send it back if something should be different. In a Git project, each agent you start on the page works in its own copy, and nothing is merged until you click. When you like it, click **Mark done**.
 
-![Changed code with a comment on one line and the answer of the agent](docs/public-page/koi-review-2.webp)
+![Changed code with a comment on one line and the answer of the agent](docs/public-page/koi-review-3.webp)
 
 **5. Finish it.** Koi checks the tasks, tests, common kinds of secret keys, setup steps and unsaved work. An agent can fix what is missing.
 
 ## Also in Koi
 
 - **Choose how they work.** Pick the model, its effort, and what an agent may do without asking. For all projects, one project or one agent.
+- **Learn with a teacher.** An agent explains a little, then you do it yourself, step by step, and it checks your work.
 - **Rules.** Write down once how Claude should work, for every project or just one.
-- **Alerts** when an agent needs you, finishes or fails.
+- **Alerts** when an agent needs you, finishes or fails. Each one comes once: from your browser, or from your computer when the page is closed.
 - **See who is doing what.** Show only the agents that need you, test, work or rest.
 - **Times.** Every message and every task says when it happened.
+- **Light and dark.** Koi follows your computer until you choose, with one button.
+- **The whole chat.** Scroll up to go back to your very first message.
 - **A terminal tab** for an agent, when you want to see what Claude Code itself shows.
-- **Sub-agents.** When an agent gets helpers, you see them too.
+- **Sub-agents.** Give an agent a helper for one job. It gets your words through its main agent, and Koi tells you whether they arrived unchanged.
 - **Results.** Files and links from an agent are in one place, and you can open them there.
 - **Your usage.** See how much of your Claude plan is used, and when it starts again.
 - **Tidy up safely.** When you remove an agent, its tasks go too. When you remove a task or a project, agents that have nothing else to do go with it. Koi asks first, you can undo it, and your files stay.

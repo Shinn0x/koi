@@ -54,6 +54,7 @@ Errors that every address below an agent can give:
 | `mode` | `default` (ask first), `acceptEdits`, `plan`, `auto`, or `null` when Koi can't tell. An agent that was started that way by hand can also say `bypassPermissions` or `dontAsk`: show it, never offer it |
 | `model` | A name to show, or `null` before the first answer |
 | `step` | When the agent, or one of its sub-agents, last did something, in milliseconds, or `null`. The page makes “Last step 12 s ago” from it |
+| `lesson` | Only for `kind: "learn"`: the steps in the `LEARNING.md` of its folder, `[{title, done}]`, or `null` while there are none. Such an agent never gets its own copy |
 | `files` | Files and links it made or named: `id`, `name`, `kind`, `size`, `url` for a link, `path` for a file, and `at`. A file is in the agent's folder, or in Claude's own temporary folder if the agent named it in a reply |
 | `testing` | Since when a test command runs, in milliseconds, or `null`. In front while the agent works, or in the background while it rests (`background` is `true` then). Koi knows it by the command, or by what Claude wrote about it, such as “Run all tests” |
 | `counts` | Whether this agent says how much of your Claude plan is used. `false` for one that started before Koi could show it, until you restart it, and for one started outside Koi |
@@ -62,6 +63,7 @@ Errors that every address below an agent can give:
 | `ask` | The first of `asks`, or `null`. Only for pages from before `asks` |
 | `answered` | What became of the last answers: `{"<ask id>": "sent"}`. `sent`: Claude Code has it. `on`: the agent goes on. `stuck`: 10 seconds later it still waits, so answer it in its terminal. `there`: somebody answered it in its terminal. `cut`: it was interrupted |
 | `queue` | Messages that wait, in the order they will be sent. `n` stays the same as long as the message waits. `pictures` is how many go with it, `id` is the message's own id (see `send`) |
+| `before` | Where older lines of the chat begin, for `GET /api/agents/<id>/earlier`, or `null` when `log` has all of them. A sub-agent has it too |
 | `sending` | Messages that Koi typed, or tried to, and that aren't in `log` yet. See `send`. A sub-agent has it too |
 | `held` | Why the queue doesn't move although the agent isn't working, or `null`. See `queue` |
 | `result` | What came out of the last turn, only while the agent rests. See below |
@@ -154,6 +156,7 @@ What the page couldn't show whole becomes `kind: "terminal"`, and `text` says wh
   "tests": {"passed": 12, "failed": 0, "ok": true, "command": "npm test"},
   "links": ["http://localhost:3000"],
   "needs": "Shall I add a footer too?",
+  "asks": true,
   "since": {"n": "5a1f0c22-91de.1", "files": [], "again": ["src/menu.js"], "links": [], "tests": {"passed": 11, "failed": 1, "ok": false, "command": "npm test"}},
   "whole": true
 }
@@ -164,6 +167,7 @@ What the page couldn't show whole becomes `kind: "terminal"`, and `text` says wh
 - `files`: only changes made with Claude's own tools, also by its sub-agents. Files that a command made are not known. `added` and `removed` are `null` for notebooks. Names are inside the project folder, or whole paths.
 - `tests`: the last command in this turn that clearly was a test run, or `null`. `passed` and `failed` are `null` when only the exit code says how it went. `ok` is always there.
 - `needs`: the question at the end of its answer, or `null`.
+- `asks`: whether its answer waits for yours. Also true when a short sentence follows the question (“Let me know.”), and false for a polite “Anything else?”.
 - `since`: `null` for the first result. `files` changed now and not in the result before, `again` in both, `links` are new ones, `tests` is what the result before said.
 - `whole: false` means the turn began before the part of the conversation that Koi reads, so files can be missing.
 - Short answers have a result too. Show the card only when there is something in `files`, `tests`, `links` or `needs`.
@@ -345,6 +349,10 @@ The body is the picture itself, not JSON: PNG, JPEG, GIF or WebP, up to 10 MB. O
 | 415 | Koi can add PNG, JPEG, GIF and WebP pictures. |
 | 409 | This agent already has a lot of pictures. |
 
+## `GET /api/agents/<id>/earlier?at=<before>`
+
+`log` holds only the newest 60 lines. This reads the ones before them from the conversation's file: `{"lines": [the same as in log], "before": 51200}`. Each answer has at least 4 of your messages when there are so many, and begins with one. Ask again with the new `before`, until it is `null`. The first lines can be ones you already have, so leave out every `n` that you know. `&sub=<id>` is for a sub-agent. 400 for a place that can't be, 404 when the chat is gone, 410 when the file can't be read.
+
 ## `GET /api/agents/<id>/pictures/<picture>`
 
 The picture itself: one of a message (`pics` in `log`), or one that you added (its id without the ending). Only pictures of this agent, only PNG, JPEG, GIF and WebP by their content, up to 10 MB. `?download=1` saves it. 404 `Koi doesn’t know that picture.` or 410 `Image not available.`: show an "Image not available" box.
@@ -381,7 +389,7 @@ Closes the agent and takes it off the page. Its conversation stays with Claude C
 |---|---|---|
 | `POST /api/agents/<id>/done` | `{"done": true}` | 200 `{}`. You said that its project is done. `false` takes it back. The agent stays |
 | `POST /api/agents/<id>/restart` | `{}` | 200 `{}`, when it is open again with the same conversation. 409 with the reason when it works, asks something, sleeps, or a command it started still runs |
-| `POST /api/agents/<id>/subs` | `{"task": "Check the login page", "type": "Explore"}` | 202 `{}`. Asks the agent to start a sub-agent. `type` can be left out |
+| `POST /api/agents/<id>/subs` | `{"task": "Check the login page", "type": "Explore"}` | 202 `{}`. Asks the agent to start a sub-agent. `type` can be left out. When it is there, its entry in `subs` has `asked` (your task) and `words`: `same`, `more` (the agent added something) or `changed`. Both are `null` for one the agent started by itself |
 | `POST /api/agents/<id>/subs/<sub>/send` | `{"id", "text"}` | 202, as for `send`. The agent passes the message on |
 | `POST /api/agents/<id>/subs/<sub>/stop` | `{}` | 202 `{}` |
 | `POST /api/agents/<id>/subs/<sub>/remove` | `{}` | 200 `{}`. Only for one that has finished. It comes back when it gets new work |

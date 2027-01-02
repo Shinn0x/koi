@@ -9,7 +9,7 @@ TOOLS = 'Read,Edit,Write,AskUserQuestion,ExitPlanMode'  # nothing that runs a co
 IDEA, PLAN, MOST, DRAFTS, COPIES = 20000, 100000, 40, 20, 3
 NO_TASKS = {'none': 'Koi couldn’t find the tasks in this plan', 'many': f'This plan has more than {MOST} tasks'}
 ONLY_PLANS = 'You only plan here, so this isn’t allowed. Write the plan in your own plan file, and hand it over with ExitPlanMode.'
-KINDS = {'website': 'a website', 'app': 'an app', 'fullapp': 'a full app with accounts to sign in', 'api': 'an API', 'game': 'a game', 'data': 'work with data', 'cloud': 'cloud infrastructure', 'writing': 'something written', 'improve': 'a better version of something that exists'}
+KINDS = {'website': 'a website', 'app': 'an app', 'fullapp': 'a full app with accounts to sign in', 'api': 'an API', 'game': 'a game', 'data': 'work with data', 'cloud': 'cloud infrastructure', 'writing': 'something written', 'improve': 'a better version of something that exists', 'learn': 'something to learn step by step'}
 FORM = '''# <the project's name, 1 to 4 words>
 <One or two sentences: what it is, and for whom.>
 ## Features

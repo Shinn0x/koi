@@ -5,6 +5,7 @@
 !web/index.html
 !web/*.css
 !web/icon.svg
+!web/early.js
 !web/build.mjs
 !web/package.json
 !web/package-lock.json

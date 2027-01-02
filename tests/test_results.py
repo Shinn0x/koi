@@ -23,6 +23,9 @@ class Tests(unittest.TestCase):
 class Question(unittest.TestCase):
     def test_at_the_end(self):
         for text, want in (('Done. Which colour do you want?', 'Which colour do you want?'), ('Done.\n\nShall I go on? Or stop?', 'Shall I go on? Or stop?'), ('**Do you want the menu too?**', 'Do you want the menu too?'), ('Which one?\n\n- Red\n- Blue', 'Which one?'), ('Pick:\n1. Red?\n2. Blue?', 'Blue?'), ('Why? Because.', None), ('Done.', None), ('', None), ('It says:\n```\nreally?\n```', None), ('What now?\n\nI made it.', None), ('See https://x.y/?a=1', None)): self.assertEqual(results.question(text), want, text)
+    def test_whether_it_waits_for_you(self):
+        for text in ('Done. Which colour do you want?', 'Shall I add a footer? Let me know.', 'Want me to go on? Just say yes.', 'Which one?\n\nTell me and I do it.', 'Shall I publish it?\n\n- Yes\n- No\n\nI’ll wait for your answer.', 'Should I build it like in the pictures?', 'The menu works. Anything else I should change in the header?'): self.assertTrue(results.asks(text), text)
+        for text in ('Done.', '', 'Done. Anything else?', 'Done. Is there anything else I can help with?', 'All done! What’s next?', 'What now?\n\nI made it.', 'Why did it fail? The path was wrong.', 'Let me know if you want changes.', 'Why is it slow? The pictures were big.\n\nI made them smaller. Let me know if it is still slow.'): self.assertFalse(results.asks(text), text)
 
 class Turns(unittest.TestCase):
     def setUp(self): self.h = Home(); self.addCleanup(self.h.close); self.info = self.h.session(status='idle')
@@ -31,7 +34,7 @@ class Turns(unittest.TestCase):
     def run_(self, command, said, n, bad=False): r = result({'stdout': said, 'stderr': '', 'interrupted': False} if not bad else 'Error: Exit code 1', n); r['message']['content'][0].update(content=said, is_error=bad); return [tool('Bash', n, command=command), r]
     def test_one_turn(self):
         self.h.write(you('Fix it'), *self.edit('a.py', 3, 1, 'e1'), *self.edit('a.py', 1, 0, 'e2'), tool('Write', 'w1', file_path=str(self.h.work / 'b/new.md')), result({'type': 'create', 'filePath': str(self.h.work / 'b/new.md'), 'content': 'one\ntwo\n', 'structuredPatch': []}, 'w1'), *self.run_('npm test', NODE, 'r1', True), *self.run_('npm test', '# pass 12\n# fail 0', 'r2'))
-        self.assertIsNone(self.agent()['result']); self.h.write(bot('Fixed. See http://localhost:3000. Ship it?')); a = self.agent(); r = a['result']; self.assertEqual(r['n'], a['log'][-1]['n']); self.assertEqual({k: v for k, v in r.items() if k != 'n'}, {'text': 'Fixed. See http://localhost:3000. Ship it?', 'files': [{'name': 'a.py', 'added': 4, 'removed': 1}, {'name': 'b/new.md', 'added': 2, 'removed': 0}], 'tests': {'passed': 12, 'failed': 0, 'ok': True, 'command': 'npm test'}, 'links': ['http://localhost:3000'], 'needs': 'Ship it?', 'since': None, 'whole': True})
+        self.assertIsNone(self.agent()['result']); self.h.write(bot('Fixed. See http://localhost:3000. Ship it?')); a = self.agent(); r = a['result']; self.assertEqual(r['n'], a['log'][-1]['n']); self.assertEqual({k: v for k, v in r.items() if k != 'n'}, {'text': 'Fixed. See http://localhost:3000. Ship it?', 'files': [{'name': 'a.py', 'added': 4, 'removed': 1}, {'name': 'b/new.md', 'added': 2, 'removed': 0}], 'tests': {'passed': 12, 'failed': 0, 'ok': True, 'command': 'npm test'}, 'links': ['http://localhost:3000'], 'needs': 'Ship it?', 'asks': True, 'since': None, 'whole': True})
     def while_(self, status, *rows): self.h.write(*rows); self.h.session(status=status); return self.agent()['testing']
     def test_testing_now(self):
         """While a test command runs, in front or behind, and not a moment longer."""

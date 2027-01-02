@@ -21,6 +21,7 @@ HOST = re.compile(r'(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?')  # names that a
 API = re.compile(r'/api/(events|folders|conversations|account(/login)?|model|rules/(read|save|undo|projects|write(/look|/stop)?|old|old/text)|alerts(/[A-Za-z0-9_-]+)*|github(/login)?|(agents|projects)(/[A-Za-z0-9_-]+)*)')  # only these go through. /hook, /told and /page, which are not for the page, must not
 TERMINAL = re.compile(r'/api/agents/[A-Za-z0-9_-]+/terminal')
 CHANGES = re.compile(r'/api/agents/[A-Za-z0-9_-]+/changes(/file|/picture)?')  # the only ones that take more after a ?
+EARLIER = re.compile(r'/api/agents/[A-Za-z0-9_-]+/earlier')  # older messages of a chat, and from where
 PICTURES = re.compile(r'/api/agents/[A-Za-z0-9_-]+/pictures')
 FILE = re.compile(r'/agents/[^/]+/files/[^/]+')
 SHOT = re.compile(r'/agents/[^/]+/pictures/[A-Za-z0-9_-]+')  # a picture in one of your messages
@@ -100,7 +101,7 @@ class Page(http.server.BaseHTTPRequestHandler):
         if not (API.fullmatch(raw) or raw == '/api/usage' and self.command != 'POST'): return self.sorry(404, 'Koi doesn’t know that address.')
         if TERMINAL.fullmatch(raw): return self.terminal(raw[4:], host)
         if not query.isascii(): return self.sorry(400, 'Koi couldn’t read that request.')
-        if self.command != 'POST': return self.pass_on(raw[4:] + (f'?{query}' if query and CHANGES.fullmatch(raw) else ''), 'download' in asked)
+        if self.command != 'POST': return self.pass_on(raw[4:] + (f'?{query}' if query and (CHANGES.fullmatch(raw) or EARLIER.fullmatch(raw)) else ''), 'download' in asked)
         if self.headers.get('Origin') != f'http://{host}': return self.sorry(403, 'That request came from another site.')
         photo = PICTURES.fullmatch(raw)
         if self.unread > (PICTURE if photo else LIMIT): return self.sorry(413, 'That picture is larger than 10 MB.' if photo else 'That message is too long.')

@@ -141,6 +141,27 @@ It runs on Shin's laptop since 2 January 2027. The proofs use a stand-in for Cla
 | A restart never gets stuck with tmux 3.2 (Ubuntu 22.04) | PASS | `test_rules.py`: a program that ended counts as closed. 366 restarts in a row with tmux 3.2a, before about 4 of 100 got stuck |
 | A plan never stays on "Reading your idea" when Claude has already asked something | PASS | `start.test.mjs`: "news can be faster than an answer", and the store alone. Both fail with Koi 1.1.0. Found on the real Windows of GitHub, where the browser draws slowly |
 
+## Last additions to 1.1.1
+
+Built on 2 January 2027, after the lines above. Every test was green on the final code on Shin’s laptop, and on GitHub’s Linux, macOS and Windows computers before the release. The proofs use a stand-in for Claude, except where a line says real agents.
+
+| Line | Result | Proof |
+|---|---|---|
+| A to-do goes to a free agent before a new one, also when its last task is still in Review | PASS | `test_board.py`: one with room and nothing left comes first; `board.test.mjs`: who does a task |
+| An agent that asked you something gets no new to-do until you answer, or mark that work as done | PASS | `test_board.py`: one that asks you something gets no task, a question is settled when you say done; `test_results.py`: whether it waits for you |
+| **Start next task** asks who does it, and starts only after your yes | PASS | `board.test.mjs`: Start next task asks who, and once more; starts only who you said yes to |
+| **Add new to-do** and **Edit** open the same window, and what you typed is never lost | PASS | `board.test.mjs`: what you typed is never lost, what you typed in Edit is never lost |
+| The chat goes back to its very first message and keeps your place | PASS | `test_earlier.py`; `panel.test.mjs`: back to older messages, leaving while older messages load |
+| Light and dark: follows the computer until you choose, stays after a reload, the same in every tab | PASS | `dark.test.mjs`: one button for it, follows your computer until you choose, another tab |
+| At night the chat and the sky can be told apart, and your own messages don’t glare | PASS | `dark.test.mjs`: the chat and the sky can be told apart at night |
+| Every text can be read in light and in dark | PASS | `dark.test.mjs`: everything can be read |
+| Leaves and wind never take a click, stand still with reduced motion, and can be turned off | PASS | `dark.test.mjs`: leaves in the wind |
+| Alerts with real agents: needs you, finished, closed by itself. Each comes once, and "finished" waits for sub-agents | PASS | `ONLY=alerts tests/real.py`, and 8 rounds with 4 agents at once; `test_alerts.py`: a quick last answer after a sub-agent, no second alert after your answer |
+| A sub-agent gets exactly your words, also several lines, quotes and typos, and so does a later message | PASS | `tests/real.py` with real agents; `test_control.py`: gets your words |
+| The window for a new sub-agent, in light, dark and on a phone | PASS | `helper.test.mjs` |
+| Learn with a teacher: the form, the steps, the three answers, and an island that grows | PASS | `learn.test.mjs`; `test_lesson.py`; `ideas.test.mjs`: a teacher. Also tried by hand with a real Claude: it did not accept work that wasn't there |
+| Larger Help and About | PASS | `hello.test.mjs`: help, ideas and who made it |
+
 ## Safety
 
 | Line | Result | Proof |

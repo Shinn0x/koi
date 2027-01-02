@@ -8,7 +8,7 @@ Shin's list "The final version" (word for word in `docs/superpowers/next/final-v
 - **Real**: also tried with the real Claude Code on Shin's Linux laptop. "No" means: only with a stand-in for Claude.
 - **OPEN**: not finished yet. **NOT TESTED**: built, but nobody has tried it where it counts.
 
-**Result for version 1.1.2: GO for Linux, macOS and Windows with WSL 2.** Shin decided on 2 January 2027 to make Koi public. Koi has only been used with real agents on Linux. What nobody has tried yet is listed at the end, and the guide says it too. Last change: 2027-01-02.
+**Result for version 1.1.2: GO for Linux, macOS and Windows with WSL 2.** Shin decided on 2 January 2027 to make Koi public. Koi has been used with real agents on Linux, and since 2 January 2027 for one task on a Windows PC. What nobody has tried yet is listed at the end, and the guide says it too. Last change: 2027-01-02.
 
 ## 1. The agent panel
 
@@ -210,7 +210,7 @@ Fixing these turned up three more, also fixed: a message whose text showed late 
 
 ## Known problems and what nobody has tried
 
-- macOS has only been tested at GitHub with a stand-in for Claude. Windows through WSL 2 is tested the same way, in a real Chrome window, but it was never tried on a real PC. Windows without WSL 2 isn't built. ARM computers were never tried.
+- macOS has only been tested at GitHub with a stand-in for Claude. Windows through WSL 2 is tested the same way, in a real Chrome window. On a real PC, Shin tried one task with a real agent on 2 January 2027: make a web page in Docker, run it, and remove it again. It worked. Windows without WSL 2 isn't built. ARM computers were never tried.
 - Never tried for real: push and pull request on GitHub, making a GitHub repository, signing in to Claude and GitHub from the page, restarting an agent for new rules, a real phone, a screen reader.
 - Between Koi's last look at the screen and its key press there are a few thousandths of a second in which a question could still appear. Claude Code offers no way to close that gap.
 - After Koi itself crashes, a running Preview stays open.

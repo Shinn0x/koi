@@ -1,6 +1,6 @@
 """A pretend computer for the installer tests: its own home, its own programs, and no way to reach the real Koi.
 Only the programs named here are on its path, so systemctl, launchctl and docker are never the real ones."""
-import functools, hashlib, http.server, io, os, re, shutil, signal, socket, subprocess, sys, tarfile, tempfile, threading, time, unittest
+import functools, hashlib, http.server, io, os, random, re, shutil, signal, socket, subprocess, sys, tarfile, tempfile, threading, time, unittest
 from pathlib import Path
 from tests.pace import SLOW
 ROOT = Path(__file__).resolve().parent.parent
@@ -27,7 +27,12 @@ os.execv(sys.executable, [sys.executable, {str(ROOT / 'helper/koi.py')!r}, *sys.
 
 
 def free():
-    with socket.socket() as s: s.bind(('127.0.0.1', 0)); return s.getsockname()[1]
+    """A port that nobody uses. Not one that the system hands out by itself: another test, or any connection, could get the same one a moment later."""
+    while True:
+        port = random.randrange(20000, 32000)
+        with socket.socket() as s:
+            try: s.bind(('127.0.0.1', port)); return port
+            except OSError: pass
 
 
 def packed(files):

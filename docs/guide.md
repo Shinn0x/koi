@@ -43,7 +43,7 @@ You need Claude Code, installed and signed in, and one of these systems:
 |---|---|---|
 | Linux | A terminal | Automatic tests and real agents |
 | macOS | The Terminal app | Automatic tests only, so far |
-| Windows 10 or 11 | A WSL 2 window (Linux inside Windows) | Automatic tests on GitHub's Windows computers, with WSL 2 |
+| Windows 10 or 11 | A WSL 2 window (Linux inside Windows) | A real agent on a Windows PC, and automatic tests on GitHub's Windows computers, with WSL 2 |
 
 **On Linux and macOS**, get Claude Code ready first. A new Ubuntu has no `curl` and no Git, so run `sudo apt update` there, then `sudo apt install curl git`. If you don't have Claude Code yet, run this:
 

@@ -90,7 +90,7 @@ Git is needed for code reviews. On a Mac without Git, run `xcode-select --instal
 |---|---|---|
 | **Linux** | In a terminal, run the two commands below | Automatic tests and real agents |
 | **macOS** | In the Terminal app, run the two commands below | Automatic tests on a Mac, not with real agents yet |
-| **Windows 10 or 11** | Set up WSL 2 first (see [Install in the guide](docs/guide.md#install)), then run the two commands in the Ubuntu window | Automatic tests on GitHub's Windows computers, with WSL 2 |
+| **Windows 10 or 11** | Set up WSL 2 first (see [Install in the guide](docs/guide.md#install)), then run the two commands in the Ubuntu window | A real agent on a Windows PC, and automatic tests on GitHub's Windows computers, with WSL 2 |
 | **A server** | Connect with SSH, run the two commands there, then see [Use it on another computer or server](docs/guide.md#use-it-on-another-computer-or-server) | |
 
     curl -fsSL https://github.com/Shinn0x/koi/releases/latest/download/install.sh | sh

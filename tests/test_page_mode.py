@@ -4,12 +4,10 @@ from types import SimpleNamespace
 from unittest import mock
 ROOT = Path(__file__).parent.parent; sys.path.insert(0, str(ROOT / 'helper'))
 import koi
+from tests.computer import free
 from tests.fixtures import Home
 from tests.pace import SLOW
 KOI = str(ROOT / 'helper/koi.py')
-
-def free():
-    with socket.socket() as s: s.bind(('127.0.0.1', 0)); return s.getsockname()[1]
 
 class PageMode(unittest.TestCase):
     """The page with and without Docker. Docker and the service manager are stand-ins that write down what they were asked."""
